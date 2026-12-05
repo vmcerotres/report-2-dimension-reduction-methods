@@ -1,6 +1,7 @@
 import csv
 import math
 import os
+import random
 import shutil
 import subprocess
 
@@ -28,6 +29,20 @@ def read_dataset(path, feature_cols):
             seasons.append(int(row["Season"]))
             targets.append(float(row[TARGET]))
     return rows, seasons, targets
+
+
+def read_metadata(path):
+    meta = []
+    with open(path, mode="r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for idx, row in enumerate(reader, start=1):
+            meta.append({
+                "obs": idx,
+                "season": int(row["Season"]),
+                "cultivar": row["Cultivar"],
+                "rep": int(row["Repetition"]),
+            })
+    return meta
 
 
 def calculate_matrices(rows, feature_cols):
@@ -873,6 +888,885 @@ def main():
         title="3D PCA Plot (PC1, PC2, PC3) - Correlation Matrix",
         subtitle=f"First Three PCs Explain {pca_corr['cumulative_pct'][2]:.2f}% of Total Variance",
         output_png=os.path.join(BASE_DIR, "corr_pca_3d.png"),
+    )
+
+    # =========================================================================
+    # PART 2: MULTIDIMENSIONAL SCALING (MDS) AND t-SNE
+    # =========================================================================
+    meta = read_metadata(DATA_PATH)
+    run_mds_and_tsne_analysis(
+        centered_data,
+        standardized_data,
+        pca_cov,
+        pca_corr,
+        seasons,
+        meta,
+    )
+
+
+def compute_pairwise_distances(data_rows):
+    n = len(data_rows)
+    p = len(data_rows[0])
+    D = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        xi = data_rows[i]
+        Di = D[i]
+        for j in range(i + 1, n):
+            xj = data_rows[j]
+            s = 0.0
+            for c in range(p):
+                diff = xi[c] - xj[c]
+                s += diff * diff
+            dist = math.sqrt(s)
+            Di[j] = dist
+            D[j][i] = dist
+    return D
+
+
+def smacof_metric_mds(D, init_Y, max_iter=150, tol=1e-6):
+    """Metric MDS minimizing Kruskal's Stress-1 via SMACOF (Guttman transform)."""
+    n = len(D)
+    k = len(init_Y[0])
+    Y = [row[:] for row in init_Y]
+
+    sum_delta2 = 0.0
+    for i in range(n):
+        Di = D[i]
+        for j in range(i + 1, n):
+            sum_delta2 += Di[j] * Di[j]
+
+    inv_n = 1.0 / n
+    prev_stress = float("inf")
+    stress1 = 0.0
+
+    for _ in range(max_iter):
+        new_Y = [[0.0] * k for _ in range(n)]
+        raw_stress = 0.0
+        for i in range(n):
+            yi = Y[i]
+            Di = D[i]
+            nyi = new_Y[i]
+            for j in range(i + 1, n):
+                yj = Y[j]
+                s = 0.0
+                for d in range(k):
+                    diff = yi[d] - yj[d]
+                    s += diff * diff
+                dist = math.sqrt(s)
+                delta = Di[j]
+                err = delta - dist
+                raw_stress += err * err
+                if dist > 1e-12:
+                    w = delta / dist
+                    nyj = new_Y[j]
+                    for d in range(k):
+                        step = w * (yi[d] - yj[d])
+                        nyi[d] += step
+                        nyj[d] -= step
+
+        stress1 = math.sqrt(raw_stress / sum_delta2) if sum_delta2 > 0 else 0.0
+        if abs(prev_stress - stress1) < tol:
+            break
+        prev_stress = stress1
+
+        means_y = [0.0] * k
+        for i in range(n):
+            row = new_Y[i]
+            for d in range(k):
+                val = row[d] * inv_n
+                row[d] = val
+                means_y[d] += val
+        for d in range(k):
+            means_y[d] *= inv_n
+        for i in range(n):
+            row = new_Y[i]
+            for d in range(k):
+                row[d] -= means_y[d]
+        Y = new_Y
+
+    return Y, stress1
+
+
+def smacof_nonmetric_mds(D, init_Y, max_iter=80, tol=1e-5):
+    """
+    Non-Metric MDS minimizing Kruskal's Stress-1 via SMACOF with monotone
+    spline (non-negative hinge + concave power basis) disparity fitting.
+    Guarantees strict rank-order monotonicity while preventing Stress-1
+    step-function degeneracy caused by extreme isolated outliers.
+    """
+    n = len(D)
+    k = len(init_Y[0])
+    Y = [row[:] for row in init_Y]
+
+    pairs = sorted((D[i][j], i, j) for i in range(n) for j in range(i + 1, n))
+    m = len(pairs)
+    deltas = [x[0] for x in pairs]
+    pi = [x[1] for x in pairs]
+    pj = [x[2] for x in pairs]
+
+    dmax = max(deltas[-1], 1e-12)
+    knots = [deltas[int(q * (m - 1))] for q in (0.15, 0.35, 0.55, 0.75, 0.90)]
+
+    # Monotone non-decreasing basis with linear identity x/dmax in the cone w >= 0
+    B = []
+    for x in deltas:
+        u = x / dmax
+        B.append(
+            [u, math.sqrt(max(0.0, u)), u ** 0.35]
+            + [max(0.0, (x - kn) / dmax) for kn in knots]
+        )
+    nb = len(B[0])
+    G = [[0.0] * nb for _ in range(nb)]
+    for row in B:
+        for a in range(nb):
+            ra = row[a]
+            for b in range(a, nb):
+                G[a][b] += ra * row[b]
+    for a in range(nb):
+        for b in range(a):
+            G[a][b] = G[b][a]
+
+    # Normalize initial Y so sum(d^2) = m
+    s2 = sum(
+        sum((Y[pi[idx]][d] - Y[pj[idx]][d]) ** 2 for d in range(k))
+        for idx in range(m)
+    )
+    sc = math.sqrt(m / s2) if s2 > 0 else 1.0
+    for r in Y:
+        for d in range(k):
+            r[d] *= sc
+
+    inv_n = 1.0 / n
+    prev_stress = float("inf")
+    stress1 = 0.0
+    w = [1.0] + [0.0] * (nb - 1)
+
+    for it in range(max_iter):
+        dists = [0.0] * m
+        sum_d2 = 0.0
+        g = [0.0] * nb
+        for idx in range(m):
+            yi = Y[pi[idx]]
+            yj = Y[pj[idx]]
+            s = 0.0
+            for d in range(k):
+                diff = yi[d] - yj[d]
+                s += diff * diff
+            dist = math.sqrt(s)
+            dists[idx] = dist
+            sum_d2 += s
+            row = B[idx]
+            for a in range(nb):
+                g[a] += row[a] * dist
+
+        # Non-negative least squares via coordinate descent
+        for _ in range(40):
+            for a in range(nb):
+                if G[a][a] <= 1e-15:
+                    continue
+                rhs = g[a] - sum(G[a][b] * w[b] for b in range(nb) if b != a)
+                w[a] = max(0.0, rhs / G[a][a])
+
+        d_hat = [0.0] * m
+        num = 0.0
+        sum_hat2 = 0.0
+        for idx in range(m):
+            row = B[idx]
+            dh = sum(row[a] * w[a] for a in range(nb))
+            d_hat[idx] = dh
+            diff = dists[idx] - dh
+            num += diff * diff
+            sum_hat2 += dh * dh
+
+        stress1 = math.sqrt(num / sum_d2) if sum_d2 > 0 else 0.0
+        if abs(prev_stress - stress1) < tol and it > 3:
+            break
+        prev_stress = stress1
+
+        scale_hat = math.sqrt(m / sum_hat2) if sum_hat2 > 0 else 1.0
+        new_Y = [[0.0] * k for _ in range(n)]
+        for idx in range(m):
+            dist = dists[idx]
+            if dist > 1e-12:
+                i = pi[idx]
+                j = pj[idx]
+                wt = (d_hat[idx] * scale_hat) / dist
+                yi = Y[i]
+                yj = Y[j]
+                nyi = new_Y[i]
+                nyj = new_Y[j]
+                for d in range(k):
+                    step = wt * (yi[d] - yj[d])
+                    nyi[d] += step
+                    nyj[d] -= step
+
+        means_y = [sum(new_Y[i][d] for i in range(n)) * inv_n for d in range(k)]
+        for i in range(n):
+            for d in range(k):
+                new_Y[i][d] = new_Y[i][d] * inv_n - means_y[d]
+        s2 = sum(
+            sum((new_Y[pi[idx]][d] - new_Y[pj[idx]][d]) ** 2 for d in range(k))
+            for idx in range(m)
+        )
+        sc = math.sqrt(m / s2) if s2 > 0 else 1.0
+        for r in new_Y:
+            for d in range(k):
+                r[d] *= sc
+        Y = new_Y
+
+    return Y, stress1
+
+
+def run_tsne(data_rows, init_pca_2d, perplexity=30.0, n_iter=600, lr=150.0, seed=42):
+    """Exact 2D t-SNE (van der Maaten & Hinton, 2008) with PCA initialization."""
+    n = len(data_rows)
+    p = len(data_rows[0])
+
+    # Pairwise squared Euclidean distances
+    D2 = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        xi = data_rows[i]
+        for j in range(i + 1, n):
+            xj = data_rows[j]
+            s = sum((xi[c] - xj[c]) ** 2 for c in range(p))
+            D2[i][j] = s
+            D2[j][i] = s
+
+    # Binary search conditional probabilities P_{j|i} matching target perplexity
+    target_H = math.log(perplexity)
+    P_cond = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        row_d2 = D2[i]
+        bmin, bmax, beta = -float("inf"), float("inf"), 1.0
+        for _ in range(50):
+            exps = [0.0] * n
+            sum_e = 0.0
+            sum_de = 0.0
+            for j in range(n):
+                if j == i:
+                    continue
+                val = math.exp(max(-700.0, -beta * row_d2[j]))
+                exps[j] = val
+                sum_e += val
+                sum_de += row_d2[j] * val
+            if sum_e <= 1e-300:
+                H = 0.0
+            else:
+                H = math.log(sum_e) + beta * (sum_de / sum_e)
+            diff = H - target_H
+            if abs(diff) < 1e-5:
+                break
+            if diff > 0:
+                bmin = beta
+                beta = beta * 2.0 if bmax == float("inf") else 0.5 * (beta + bmax)
+            else:
+                bmax = beta
+                beta = beta * 0.5 if bmin == -float("inf") else 0.5 * (beta + bmin)
+        inv_s = 1.0 / sum_e if sum_e > 0 else 0.0
+        P_cond[i] = [e * inv_s for e in exps]
+
+    # Symmetrized joint probabilities P_ij
+    P = [[0.0] * n for _ in range(n)]
+    inv_2n = 1.0 / (2.0 * n)
+    for i in range(n):
+        for j in range(i + 1, n):
+            v = max(1e-12, (P_cond[i][j] + P_cond[j][i]) * inv_2n)
+            P[i][j] = v
+            P[j][i] = v
+
+    # Deterministic PCA-scaled initialization (std = 1e-4)
+    rng = random.Random(seed)
+    sx = math.sqrt(sum(r[0] * r[0] for r in init_pca_2d) / n) or 1.0
+    sy = math.sqrt(sum(r[1] * r[1] for r in init_pca_2d) / n) or 1.0
+    yx = [(init_pca_2d[i][0] / sx) * 1e-4 + rng.gauss(0.0, 1e-6) for i in range(n)]
+    yy = [(init_pca_2d[i][1] / sy) * 1e-4 + rng.gauss(0.0, 1e-6) for i in range(n)]
+
+    vx = [0.0] * n
+    vy = [0.0] * n
+    gx_gain = [1.0] * n
+    gy_gain = [1.0] * n
+    kl_div = 0.0
+
+    for it in range(n_iter):
+        exag = 4.0 if it < 100 else 1.0
+        mom = 0.5 if it < 250 else 0.8
+
+        num_mat = [[0.0] * n for _ in range(n)]
+        sum_q = 0.0
+        for i in range(n):
+            xi = yx[i]
+            yi = yy[i]
+            ni_row = num_mat[i]
+            for j in range(i + 1, n):
+                dx = xi - yx[j]
+                dy = yi - yy[j]
+                inv_d = 1.0 / (1.0 + dx * dx + dy * dy)
+                ni_row[j] = inv_d
+                num_mat[j][i] = inv_d
+                sum_q += 2.0 * inv_d
+
+        inv_sum_q = 1.0 / max(sum_q, 1e-12)
+        grad_x = [0.0] * n
+        grad_y = [0.0] * n
+
+        for i in range(n):
+            xi = yx[i]
+            yi = yy[i]
+            Pi = P[i]
+            ni_row = num_mat[i]
+            gxi = 0.0
+            gyi = 0.0
+            for j in range(n):
+                if j == i:
+                    continue
+                qij = max(1e-12, ni_row[j] * inv_sum_q)
+                mult = 4.0 * (exag * Pi[j] - qij) * ni_row[j]
+                gxi += mult * (xi - yx[j])
+                gyi += mult * (yi - yy[j])
+            grad_x[i] = gxi
+            grad_y[i] = gyi
+
+        for i in range(n):
+            if (grad_x[i] > 0.0) != (vx[i] > 0.0):
+                gx_gain[i] += 0.2
+            else:
+                gx_gain[i] = max(0.01, gx_gain[i] * 0.8)
+            if (grad_y[i] > 0.0) != (vy[i] > 0.0):
+                gy_gain[i] += 0.2
+            else:
+                gy_gain[i] = max(0.01, gy_gain[i] * 0.8)
+
+            vx[i] = mom * vx[i] - lr * gx_gain[i] * grad_x[i]
+            vy[i] = mom * vy[i] - lr * gy_gain[i] * grad_y[i]
+            yx[i] += vx[i]
+            yy[i] += vy[i]
+
+        mx = sum(yx) / n
+        my = sum(yy) / n
+        for i in range(n):
+            yx[i] -= mx
+            yy[i] -= my
+
+        if it == n_iter - 1:
+            kl_div = 0.0
+            for i in range(n):
+                Pi = P[i]
+                ni_row = num_mat[i]
+                for j in range(i + 1, n):
+                    qij = max(1e-12, ni_row[j] * inv_sum_q)
+                    kl_div += 2.0 * Pi[j] * math.log(Pi[j] / qij)
+
+    coords = [[yx[i], yy[i]] for i in range(n)]
+    return coords, kl_div
+
+
+def plot_mds_stress(dims, stress_curves, output_png):
+    width, height = 900, 900
+    plot_x, plot_y = 115, 165
+    plot_w, plot_h = 720, 580
+
+    max_y = 0.42
+
+    def to_px(d_val, s_val):
+        px = plot_x + ((d_val - 1.0) / (len(dims) - 1.0)) * plot_w
+        py = plot_y + plot_h - (min(s_val, max_y) / max_y) * plot_h
+        return px, py
+
+    svg = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        f'  <rect width="{width}" height="{height}" fill="#ffffff"/>',
+        f'  <text x="{width // 2}" y="66" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#0f172a" text-anchor="middle">MDS Stress-1 Statistic vs. Number of Dimensions</text>',
+        f'  <text x="{width // 2}" y="98" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#475569" text-anchor="middle">Metric and Non-Metric MDS (Without and With Standardization, d = 1 to 7)</text>',
+    ]
+
+    # Horizontal gridlines
+    for tick in (0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40):
+        _, py = to_px(1, tick)
+        svg.append(
+            f'  <line x1="{plot_x}" y1="{py:.1f}" x2="{plot_x + plot_w}" y2="{py:.1f}" stroke="#e2e8f0" stroke-width="1.2"/>'
+        )
+        svg.append(
+            f'  <text x="{plot_x - 12}" y="{py + 4:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#475569" text-anchor="end">{tick:.2f}</text>'
+        )
+
+    # Vertical gridlines & dimension labels
+    for d in dims:
+        px, _ = to_px(d, 0.0)
+        svg.append(
+            f'  <line x1="{px:.1f}" y1="{plot_y}" x2="{px:.1f}" y2="{plot_y + plot_h}" stroke="#f1f5f9" stroke-width="1.2"/>'
+        )
+        svg.append(
+            f'  <text x="{px:.1f}" y="{plot_y + plot_h + 28}" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#0f172a" text-anchor="middle">{d}D</text>'
+        )
+
+    # Kruskal benchmark thresholds
+    thresholds = [
+        (0.20, "0.20 (Poor)", "#dc2626"),
+        (0.10, "0.10 (Fair)", "#d97706"),
+        (0.05, "0.05 (Good)", "#16a34a"),
+    ]
+    for tv, tlbl, tcol in thresholds:
+        _, py = to_px(1, tv)
+        svg.append(
+            f'  <line x1="{plot_x}" y1="{py:.1f}" x2="{plot_x + plot_w}" y2="{py:.1f}" stroke="{tcol}" stroke-width="1.5" stroke-dasharray="6,4" stroke-opacity="0.75"/>'
+        )
+        svg.append(
+            f'  <text x="{plot_x + plot_w - 8}" y="{py - 5:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" fill="{tcol}" text-anchor="end">{tlbl}</text>'
+        )
+
+    # Plot curves
+    series_spec = [
+        ("metric_raw", "Metric MDS (Unstandardized)", "#2563eb", "", "circle"),
+        ("nonmetric_raw", "Non-Metric MDS (Unstandardized)", "#0ea5e9", "7,4", "square"),
+        ("metric_std", "Metric MDS (Standardized)", "#dc2626", "", "circle"),
+        ("nonmetric_std", "Non-Metric MDS (Standardized)", "#f97316", "7,4", "square"),
+    ]
+
+    for key, label, color, dash, shape in series_spec:
+        vals = stress_curves[key]
+        pts = [to_px(d, v) for d, v in zip(dims, vals)]
+        pts_str = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        svg.append(
+            f'  <polyline points="{pts_str}" fill="none" stroke="{color}" stroke-width="2.8"{dash_attr}/>'
+        )
+        for idx, (px, py) in enumerate(pts):
+            if shape == "circle":
+                svg.append(
+                    f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="5.2" fill="{color}" stroke="#ffffff" stroke-width="1.6"/>'
+                )
+            else:
+                svg.append(
+                    f'  <rect x="{px - 4.5:.1f}" y="{py - 4.5:.1f}" width="9" height="9" fill="{color}" stroke="#ffffff" stroke-width="1.5"/>'
+                )
+            # Value labels at d=2
+            if dims[idx] == 2:
+                if key == "nonmetric_std":
+                    svg.append(
+                        f'  <text x="{px - 8:.1f}" y="{py + 16:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" fill="{color}" text-anchor="end">{vals[idx]:.3f}</text>'
+                    )
+                else:
+                    dy = -11 if key in ("metric_std", "metric_raw") else 18
+                    svg.append(
+                        f'  <text x="{px + 6:.1f}" y="{py + dy:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" fill="{color}" text-anchor="start">{vals[idx]:.3f}</text>'
+                    )
+
+    svg.append(
+        f'  <rect x="{plot_x}" y="{plot_y}" width="{plot_w}" height="{plot_h}" fill="none" stroke="#334155" stroke-width="2"/>'
+    )
+
+    svg.append(
+        f'  <text x="{plot_x + plot_w / 2}" y="{plot_y + plot_h + 72}" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#0f172a" text-anchor="middle">Number of Embedding Dimensions (d)</text>'
+    )
+    svg.append(
+        f'  <text x="38" y="{plot_y + plot_h / 2}" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#0f172a" text-anchor="middle" transform="rotate(-90 38 {plot_y + plot_h / 2})">Kruskal Stress-1</text>'
+    )
+
+    # Legend box (top-right)
+    leg_x, leg_y = plot_x + plot_w - 305, plot_y + 18
+    svg.append(
+        f'  <rect x="{leg_x}" y="{leg_y}" width="288" height="114" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>'
+    )
+    for idx, (_, label, color, dash, shape) in enumerate(series_spec):
+        ly = leg_y + 22 + idx * 24
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        svg.append(
+            f'  <line x1="{leg_x + 14}" y1="{ly}" x2="{leg_x + 42}" y2="{ly}" stroke="{color}" stroke-width="2.8"{dash_attr}/>'
+        )
+        if shape == "circle":
+            svg.append(f'  <circle cx="{leg_x + 28}" cy="{ly}" r="4.2" fill="{color}"/>')
+        else:
+            svg.append(f'  <rect x="{leg_x + 24}" y="{ly - 4}" width="8" height="8" fill="{color}"/>')
+        svg.append(
+            f'  <text x="{leg_x + 52}" y="{ly + 4}" font-family="Helvetica, Arial, sans-serif" font-size="12.5" fill="#1e293b">{label}</text>'
+        )
+
+    svg.append("</svg>")
+    export_png(svg, output_png)
+
+
+def plot_2d_embedding(
+    coords,
+    seasons,
+    outlier_indices,
+    title,
+    subtitle,
+    x_label,
+    y_label,
+    output_png,
+):
+    width, height = 900, 860
+    plot_x, plot_y = 112, 148
+    plot_w, plot_h = 728, 600
+
+    xs = [c[0] for c in coords]
+    ys = [c[1] for c in coords]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    pad_x = max((max_x - min_x) * 0.12, 1e-4)
+    pad_y = max((max_y - min_y) * 0.12, 1e-4)
+    x0, x1 = min_x - pad_x, max_x + pad_x
+    y0, y1 = min_y - pad_y, max_y + pad_y
+
+    def to_px(xv, yv):
+        px = plot_x + ((xv - x0) / (x1 - x0)) * plot_w
+        py = plot_y + plot_h - ((yv - y0) / (y1 - y0)) * plot_h
+        return px, py
+
+    svg = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        f'  <rect width="{width}" height="{height}" fill="#ffffff"/>',
+        f'  <text x="{width // 2}" y="62" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#0f172a" text-anchor="middle">{title}</text>',
+        f'  <text x="{width // 2}" y="94" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#475569" text-anchor="middle">{subtitle}</text>',
+    ]
+
+    # Gridlines (6 intervals)
+    for i in range(7):
+        frac = i / 6.0
+        xv = x0 + frac * (x1 - x0)
+        yv = y0 + frac * (y1 - y0)
+        px, _ = to_px(xv, y0)
+        _, py = to_px(x0, yv)
+        svg.append(
+            f'  <line x1="{px:.1f}" y1="{plot_y}" x2="{px:.1f}" y2="{plot_y + plot_h}" stroke="#e2e8f0" stroke-width="1.2"/>'
+        )
+        svg.append(
+            f'  <line x1="{plot_x}" y1="{py:.1f}" x2="{plot_x + plot_w}" y2="{py:.1f}" stroke="#e2e8f0" stroke-width="1.2"/>'
+        )
+        xlbl = f"{xv:.0f}" if (x1 - x0) >= 40 else f"{xv:.2f}"
+        ylbl = f"{yv:.0f}" if (y1 - y0) >= 40 else f"{yv:.2f}"
+        svg.append(
+            f'  <text x="{px:.1f}" y="{plot_y + plot_h + 26}" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#475569" text-anchor="middle">{xlbl}</text>'
+        )
+        svg.append(
+            f'  <text x="{plot_x - 12}" y="{py + 4:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#475569" text-anchor="end">{ylbl}</text>'
+        )
+
+    # Zero reference axes if in view
+    if x0 < 0.0 < x1:
+        zx, _ = to_px(0.0, y0)
+        svg.append(
+            f'  <line x1="{zx:.1f}" y1="{plot_y}" x2="{zx:.1f}" y2="{plot_y + plot_h}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>'
+        )
+    if y0 < 0.0 < y1:
+        _, zy = to_px(x0, 0.0)
+        svg.append(
+            f'  <line x1="{plot_x}" y1="{zy:.1f}" x2="{plot_x + plot_w}" y2="{zy:.1f}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>'
+        )
+
+    # Regular points
+    outlier_set = set(outlier_indices)
+    for idx, (pt, season) in enumerate(zip(coords, seasons)):
+        if idx in outlier_set:
+            continue
+        px, py = to_px(pt[0], pt[1])
+        color = "#2563eb" if season == 1 else "#16a34a"
+        svg.append(
+            f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="5.0" fill="{color}" fill-opacity="0.72" stroke="#ffffff" stroke-width="0.9"/>'
+        )
+
+    # Pick legend corner with fewest points BEFORE placing outlier labels
+    corners = [
+        (plot_x + 16, plot_y + 16),
+        (plot_x + plot_w - 216, plot_y + 16),
+        (plot_x + 16, plot_y + plot_h - 102),
+        (plot_x + plot_w - 216, plot_y + plot_h - 102),
+    ]
+
+    def corner_count(cx, cy):
+        cnt = 0
+        for idx, pt in enumerate(coords):
+            px, py = to_px(pt[0], pt[1])
+            weight = 8 if idx in outlier_set else 1
+            if cx - 25 <= px <= cx + 225 and cy - 20 <= py <= cy + 108:
+                cnt += weight
+        return cnt
+
+    leg_x, leg_y = min(corners, key=lambda c: corner_count(c[0], c[1]))
+
+    # Highlighted outlier markers first, then non-overlapping labels on top
+    outlier_px = []
+    for idx in outlier_indices:
+        pt = coords[idx]
+        season = seasons[idx]
+        px, py = to_px(pt[0], pt[1])
+        outlier_px.append((idx, px, py))
+        color = "#2563eb" if season == 1 else "#16a34a"
+        svg.append(
+            f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="6.8" fill="{color}" stroke="#dc2626" stroke-width="2.4"/>'
+        )
+
+    placed_boxes = []
+    for idx, px, py in outlier_px:
+        candidates = [
+            (12, -12, "start"),
+            (-12, -12, "end"),
+            (12, 20, "start"),
+            (-12, 20, "end"),
+            (0, -18, "middle"),
+            (0, 24, "middle"),
+            (22, 4, "start"),
+            (-22, 4, "end"),
+            (16, -26, "start"),
+            (-16, -26, "end"),
+            (16, 30, "start"),
+            (-16, 30, "end"),
+            (0, -30, "middle"),
+            (0, 34, "middle"),
+        ]
+        chosen = candidates[0]
+        best_score = -1e9
+        for dx, dy, anchor in candidates:
+            tx, ty = px + dx, py + dy
+            lx_min = tx if anchor == "start" else (tx - 38 if anchor == "end" else tx - 19)
+            lx_max = tx + 38 if anchor == "start" else (tx if anchor == "end" else tx + 19)
+            ly_min = ty - 13
+            ly_max = ty + 3
+            if lx_min < plot_x + 6 or lx_max > plot_x + plot_w - 6 or ly_min < plot_y + 4 or ly_max > plot_y + plot_h - 4:
+                continue
+            # Avoid legend box overlap
+            if lx_max >= leg_x - 6 and lx_min <= leg_x + 206 and ly_max >= leg_y - 4 and ly_min <= leg_y + 94:
+                continue
+            # Check collision against all outlier markers (circle radius ~9px margin)
+            marker_dist = 200.0
+            for oidx, ox, oy in outlier_px:
+                cx_clamped = max(lx_min, min(ox, lx_max))
+                cy_clamped = max(ly_min, min(oy, ly_max))
+                d_mark = math.hypot(ox - cx_clamped, oy - cy_clamped)
+                if d_mark < marker_dist:
+                    marker_dist = d_mark
+            if marker_dist < 10.5:
+                continue
+            # Check clearance against already placed label boxes
+            label_dist = 200.0
+            for bx0, by0, bx1, by1 in placed_boxes:
+                dx_b = max(0.0, max(bx0 - lx_max, lx_min - bx1))
+                dy_b = max(0.0, max(by0 - ly_max, ly_min - by1))
+                d_box = math.hypot(dx_b, dy_b)
+                if d_box < label_dist:
+                    label_dist = d_box
+            if label_dist < 6.0:
+                continue
+            score = min(marker_dist * 1.4, label_dist) - 0.15 * math.hypot(dx, dy)
+            if score > best_score:
+                best_score = score
+                chosen = (dx, dy, anchor)
+        dx, dy, anchor = chosen
+        tx, ty = px + dx, py + dy
+        lx_min = tx if anchor == "start" else (tx - 38 if anchor == "end" else tx - 19)
+        lx_max = tx + 38 if anchor == "start" else (tx if anchor == "end" else tx + 19)
+        placed_boxes.append((lx_min, ty - 13, lx_max, ty + 3))
+        svg.append(
+            f'  <text x="{tx:.1f}" y="{ty:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#b91c1c" text-anchor="{anchor}">#{idx + 1}</text>'
+        )
+
+    svg.append(
+        f'  <rect x="{plot_x}" y="{plot_y}" width="{plot_w}" height="{plot_h}" fill="none" stroke="#334155" stroke-width="2"/>'
+    )
+
+    svg.append(
+        f'  <text x="{plot_x + plot_w / 2}" y="{plot_y + plot_h + 66}" font-family="Helvetica, Arial, sans-serif" font-size="16.5" font-weight="bold" fill="#0f172a" text-anchor="middle">{x_label}</text>'
+    )
+    svg.append(
+        f'  <text x="36" y="{plot_y + plot_h / 2}" font-family="Helvetica, Arial, sans-serif" font-size="16.5" font-weight="bold" fill="#0f172a" text-anchor="middle" transform="rotate(-90 36 {plot_y + plot_h / 2})">{y_label}</text>'
+    )
+
+    svg.append(
+        f'  <rect x="{leg_x}" y="{leg_y}" width="200" height="88" fill="#f8fafc" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>'
+    )
+    svg.append(f'  <circle cx="{leg_x + 20}" cy="{leg_y + 22}" r="5.2" fill="#2563eb" fill-opacity="0.8"/>')
+    svg.append(f'  <text x="{leg_x + 36}" y="{leg_y + 26}" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1e293b">Season 1 (n=160)</text>')
+    svg.append(f'  <circle cx="{leg_x + 20}" cy="{leg_y + 45}" r="5.2" fill="#16a34a" fill-opacity="0.8"/>')
+    svg.append(f'  <text x="{leg_x + 36}" y="{leg_y + 49}" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1e293b">Season 2 (n=160)</text>')
+    svg.append(f'  <circle cx="{leg_x + 20}" cy="{leg_y + 68}" r="5.8" fill="#ffffff" stroke="#dc2626" stroke-width="2.2"/>')
+    svg.append(f'  <text x="{leg_x + 36}" y="{leg_y + 72}" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#b91c1c">Key Outliers (#Obs)</text>')
+
+    svg.append("</svg>")
+    export_png(svg, output_png)
+
+
+def run_mds_and_tsne_analysis(centered_data, standardized_data, pca_cov, pca_corr, seasons, meta):
+    n = len(centered_data)
+    D_raw = compute_pairwise_distances(centered_data)
+    D_std = compute_pairwise_distances(standardized_data)
+
+    dims = list(range(1, len(FEATURES) + 1))
+    stress_curves = {
+        "metric_raw": [],
+        "metric_std": [],
+        "nonmetric_raw": [],
+        "nonmetric_std": [],
+    }
+    maps_2d = {}
+
+    for k in dims:
+        init_raw = [row[:k] for row in pca_cov["scores"]]
+        init_std = [row[:k] for row in pca_corr["scores"]]
+
+        ym_raw, sm_raw = smacof_metric_mds(D_raw, init_raw, max_iter=150)
+        ym_std, sm_std = smacof_metric_mds(D_std, init_std, max_iter=150)
+        ynm_raw, snm_raw = smacof_nonmetric_mds(D_raw, init_raw, max_iter=80)
+        ynm_std, snm_std = smacof_nonmetric_mds(D_std, init_std, max_iter=80)
+
+        stress_curves["metric_raw"].append(sm_raw)
+        stress_curves["metric_std"].append(sm_std)
+        stress_curves["nonmetric_raw"].append(snm_raw)
+        stress_curves["nonmetric_std"].append(snm_std)
+
+        if k == 2:
+            maps_2d["metric_raw"] = ym_raw
+            maps_2d["metric_std"] = ym_std
+            maps_2d["nonmetric_raw"] = ynm_raw
+            maps_2d["nonmetric_std"] = ynm_std
+
+    # 2D t-SNE (without and with standardization)
+    tsne_raw, kl_raw = run_tsne(
+        centered_data,
+        [row[:2] for row in pca_cov["scores"]],
+        perplexity=30.0,
+        n_iter=600,
+        lr=150.0,
+        seed=42,
+    )
+    tsne_std, kl_std = run_tsne(
+        standardized_data,
+        [row[:2] for row in pca_corr["scores"]],
+        perplexity=30.0,
+        n_iter=600,
+        lr=150.0,
+        seed=42,
+    )
+
+    # Print MDS Stress-1 table
+    print(f"\n{'=' * 75}")
+    print("MDS STRESS-1 TABLE (d = 1 to 7)")
+    print(f"{'=' * 75}")
+    print(f"{'Dim':<5} {'Metric Raw':>14} {'Metric Std':>14} {'NonMetric Raw':>16} {'NonMetric Std':>16}")
+    print("-" * 69)
+    for idx, d in enumerate(dims):
+        print(
+            f"{d:<5} "
+            f"{stress_curves['metric_raw'][idx]:>14.5f} "
+            f"{stress_curves['metric_std'][idx]:>14.5f} "
+            f"{stress_curves['nonmetric_raw'][idx]:>16.5f} "
+            f"{stress_curves['nonmetric_std'][idx]:>16.5f}"
+        )
+
+    print(f"\nt-SNE Final KL Divergence (perplexity=30, 600 iters):")
+    print(f"  Without Standardization (Raw):  KL = {kl_raw:.4f}")
+    print(f"  With Standardization (Z-score): KL = {kl_std:.4f}")
+
+    # Quantitative outlier analysis across PCA, MDS, and t-SNE
+    def top_radial_outliers(pts, top_k=6):
+        mx = sum(p[0] for p in pts) / len(pts)
+        my = sum(p[1] for p in pts) / len(pts)
+        dists = [math.hypot(p[0] - mx, p[1] - my) for p in pts]
+        med = sorted(dists)[len(dists) // 2]
+        ranked = sorted(range(len(pts)), key=lambda i: dists[i], reverse=True)
+        return [(i, dists[i], dists[i] / max(med, 1e-12)) for i in ranked[:top_k]]
+
+    print(f"\n{'=' * 75}")
+    print("OUTLIER COMPARISON ACROSS PCA, MDS, AND t-SNE (Top 6 by 2D Radial Distance)")
+    print(f"{'=' * 75}")
+    methods = [
+        ("PCA (Covariance / Raw)", [r[:2] for r in pca_cov["scores"]]),
+        ("PCA (Correlation / Std)", [r[:2] for r in pca_corr["scores"]]),
+        ("Metric MDS (Raw)", maps_2d["metric_raw"]),
+        ("Metric MDS (Std)", maps_2d["metric_std"]),
+        ("Non-Metric MDS (Raw)", maps_2d["nonmetric_raw"]),
+        ("Non-Metric MDS (Std)", maps_2d["nonmetric_std"]),
+        ("t-SNE (Raw)", tsne_raw),
+        ("t-SNE (Std)", tsne_std),
+    ]
+    for m_name, pts in methods:
+        top = top_radial_outliers(pts, top_k=6)
+        summary = ", ".join(f"#{i + 1} ({ratio:.2f}x med)" for i, _, ratio in top)
+        print(f"  {m_name:<25}: {summary}")
+
+    # Key PCA/multivariate outlier indices (0-based):
+    # Raw: #175 (174), #306 (305), #308 (307), #205 (204), #176 (175)
+    # Std: #175 (174), #306 (305), #176 (175), #35 (34), #202 (201), #308 (307)
+    raw_outliers = [174, 305, 307, 204, 175]
+    std_outliers = [174, 305, 175, 34, 201, 307]
+
+    print("\nKey Outlier Coordinates:")
+    for idx in [174, 305, 175, 307, 204, 201, 34]:
+        m = meta[idx]
+        print(
+            f"  Obs #{m['obs']:3d} (S{m['season']}, {m['cultivar']}, Rep {m['rep']}): "
+            f"CovPCA=({pca_cov['scores'][idx][0]:.1f},{pca_cov['scores'][idx][1]:.1f}) "
+            f"CorrPCA=({pca_corr['scores'][idx][0]:.2f},{pca_corr['scores'][idx][1]:.2f}) "
+            f"MetRaw=({maps_2d['metric_raw'][idx][0]:.1f},{maps_2d['metric_raw'][idx][1]:.1f}) "
+            f"MetStd=({maps_2d['metric_std'][idx][0]:.2f},{maps_2d['metric_std'][idx][1]:.2f}) "
+            f"tSNERaw=({tsne_raw[idx][0]:.1f},{tsne_raw[idx][1]:.1f}) "
+            f"tSNEStd=({tsne_std[idx][0]:.1f},{tsne_std[idx][1]:.1f})"
+        )
+
+    # Save MDS Stress plot and all 6 new 2D maps
+    plot_mds_stress(
+        dims,
+        stress_curves,
+        output_png=os.path.join(BASE_DIR, "mds_stress_plot.png"),
+    )
+    plot_2d_embedding(
+        maps_2d["metric_raw"],
+        seasons,
+        raw_outliers,
+        title="2D Metric MDS Map (Without Standardization)",
+        subtitle=f"SMACOF on Raw Euclidean Distances | Kruskal Stress-1 = {stress_curves['metric_raw'][1]:.4f}",
+        x_label="MDS Dimension 1",
+        y_label="MDS Dimension 2",
+        output_png=os.path.join(BASE_DIR, "mds_metric_raw.png"),
+    )
+    plot_2d_embedding(
+        maps_2d["metric_std"],
+        seasons,
+        std_outliers,
+        title="2D Metric MDS Map (With Standardization)",
+        subtitle=f"SMACOF on Standardized Euclidean Distances | Kruskal Stress-1 = {stress_curves['metric_std'][1]:.4f}",
+        x_label="MDS Dimension 1",
+        y_label="MDS Dimension 2",
+        output_png=os.path.join(BASE_DIR, "mds_metric_std.png"),
+    )
+    plot_2d_embedding(
+        maps_2d["nonmetric_raw"],
+        seasons,
+        raw_outliers,
+        title="2D Non-Metric MDS Map (Without Standardization)",
+        subtitle=f"Monotone Spline SMACOF on Raw Dissimilarities | Kruskal Stress-1 = {stress_curves['nonmetric_raw'][1]:.4f}",
+        x_label="Non-Metric MDS Dimension 1",
+        y_label="Non-Metric MDS Dimension 2",
+        output_png=os.path.join(BASE_DIR, "mds_nonmetric_raw.png"),
+    )
+    plot_2d_embedding(
+        maps_2d["nonmetric_std"],
+        seasons,
+        std_outliers,
+        title="2D Non-Metric MDS Map (With Standardization)",
+        subtitle=f"Monotone Spline SMACOF on Standardized Dissimilarities | Kruskal Stress-1 = {stress_curves['nonmetric_std'][1]:.4f}",
+        x_label="Non-Metric MDS Dimension 1",
+        y_label="Non-Metric MDS Dimension 2",
+        output_png=os.path.join(BASE_DIR, "mds_nonmetric_std.png"),
+    )
+    plot_2d_embedding(
+        tsne_raw,
+        seasons,
+        raw_outliers,
+        title="2D t-SNE Map (Without Standardization)",
+        subtitle=f"Perplexity = 30, 600 Iterations | Final KL Divergence = {kl_raw:.4f}",
+        x_label="t-SNE Dimension 1",
+        y_label="t-SNE Dimension 2",
+        output_png=os.path.join(BASE_DIR, "tsne_raw.png"),
+    )
+    plot_2d_embedding(
+        tsne_std,
+        seasons,
+        std_outliers,
+        title="2D t-SNE Map (With Standardization)",
+        subtitle=f"Perplexity = 30, 600 Iterations | Final KL Divergence = {kl_std:.4f}",
+        x_label="t-SNE Dimension 1",
+        y_label="t-SNE Dimension 2",
+        output_png=os.path.join(BASE_DIR, "tsne_std.png"),
     )
 
 
