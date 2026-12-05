@@ -924,7 +924,7 @@ def compute_pairwise_distances(data_rows):
 
 
 def smacof_metric_mds(D, init_Y, max_iter=150, tol=1e-6):
-    """Metric MDS minimizing Kruskal's Stress-1 via SMACOF (Guttman transform)."""
+    # Metric MDS using iterative SMACOF updates
     n = len(D)
     k = len(init_Y[0])
     Y = [row[:] for row in init_Y]
@@ -988,12 +988,7 @@ def smacof_metric_mds(D, init_Y, max_iter=150, tol=1e-6):
 
 
 def smacof_nonmetric_mds(D, init_Y, max_iter=80, tol=1e-5):
-    """
-    Non-Metric MDS minimizing Kruskal's Stress-1 via SMACOF with monotone
-    spline (non-negative hinge + concave power basis) disparity fitting.
-    Guarantees strict rank-order monotonicity while preventing Stress-1
-    step-function degeneracy caused by extreme isolated outliers.
-    """
+    # Non-metric MDS using monotonic transformation of distances
     n = len(D)
     k = len(init_Y[0])
     Y = [row[:] for row in init_Y]
@@ -1118,7 +1113,7 @@ def smacof_nonmetric_mds(D, init_Y, max_iter=80, tol=1e-5):
 
 
 def run_tsne(data_rows, init_pca_2d, perplexity=30.0, n_iter=600, lr=150.0, seed=42):
-    """Exact 2D t-SNE (van der Maaten & Hinton, 2008) with PCA initialization."""
+    # 2D t-SNE implementation
     n = len(data_rows)
     p = len(data_rows[0])
 
@@ -1275,8 +1270,8 @@ def plot_mds_stress(dims, stress_curves, output_png):
     svg = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
         f'  <rect width="{width}" height="{height}" fill="#ffffff"/>',
-        f'  <text x="{width // 2}" y="66" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#0f172a" text-anchor="middle">MDS Stress-1 Statistic vs. Number of Dimensions</text>',
-        f'  <text x="{width // 2}" y="98" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#475569" text-anchor="middle">Metric and Non-Metric MDS (Without and With Standardization, d = 1 to 7)</text>',
+        f'  <text x="{width // 2}" y="66" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#0f172a" text-anchor="middle">MDS Stress vs. Number of Dimensions</text>',
+        f'  <text x="{width // 2}" y="98" font-family="Helvetica, Arial, sans-serif" font-size="15.5" fill="#475569" text-anchor="middle">Metric and Non-Metric MDS (without and with standardization)</text>',
     ]
 
     # Horizontal gridlines
@@ -1359,7 +1354,7 @@ def plot_mds_stress(dims, stress_curves, output_png):
         f'  <text x="{plot_x + plot_w / 2}" y="{plot_y + plot_h + 72}" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#0f172a" text-anchor="middle">Number of Embedding Dimensions (d)</text>'
     )
     svg.append(
-        f'  <text x="38" y="{plot_y + plot_h / 2}" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#0f172a" text-anchor="middle" transform="rotate(-90 38 {plot_y + plot_h / 2})">Kruskal Stress-1</text>'
+        f'  <text x="38" y="{plot_y + plot_h / 2}" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#0f172a" text-anchor="middle" transform="rotate(-90 38 {plot_y + plot_h / 2})">Stress</text>'
     )
 
     # Legend box (top-right)
@@ -1712,60 +1707,60 @@ def run_mds_and_tsne_analysis(centered_data, standardized_data, pca_cov, pca_cor
         maps_2d["metric_raw"],
         seasons,
         raw_outliers,
-        title="2D Metric MDS Map (Without Standardization)",
-        subtitle=f"SMACOF on Raw Euclidean Distances | Kruskal Stress-1 = {stress_curves['metric_raw'][1]:.4f}",
-        x_label="MDS Dimension 1",
-        y_label="MDS Dimension 2",
+        title="2D Metric MDS (Without Standardization)",
+        subtitle=f"Raw data | Stress = {stress_curves['metric_raw'][1]:.4f}",
+        x_label="Dimension 1",
+        y_label="Dimension 2",
         output_png=os.path.join(BASE_DIR, "mds_metric_raw.png"),
     )
     plot_2d_embedding(
         maps_2d["metric_std"],
         seasons,
         std_outliers,
-        title="2D Metric MDS Map (With Standardization)",
-        subtitle=f"SMACOF on Standardized Euclidean Distances | Kruskal Stress-1 = {stress_curves['metric_std'][1]:.4f}",
-        x_label="MDS Dimension 1",
-        y_label="MDS Dimension 2",
+        title="2D Metric MDS (With Standardization)",
+        subtitle=f"Standardized data | Stress = {stress_curves['metric_std'][1]:.4f}",
+        x_label="Dimension 1",
+        y_label="Dimension 2",
         output_png=os.path.join(BASE_DIR, "mds_metric_std.png"),
     )
     plot_2d_embedding(
         maps_2d["nonmetric_raw"],
         seasons,
         raw_outliers,
-        title="2D Non-Metric MDS Map (Without Standardization)",
-        subtitle=f"Monotone Spline SMACOF on Raw Dissimilarities | Kruskal Stress-1 = {stress_curves['nonmetric_raw'][1]:.4f}",
-        x_label="Non-Metric MDS Dimension 1",
-        y_label="Non-Metric MDS Dimension 2",
+        title="2D Non-Metric MDS (Without Standardization)",
+        subtitle=f"Raw data | Stress = {stress_curves['nonmetric_raw'][1]:.4f}",
+        x_label="Dimension 1",
+        y_label="Dimension 2",
         output_png=os.path.join(BASE_DIR, "mds_nonmetric_raw.png"),
     )
     plot_2d_embedding(
         maps_2d["nonmetric_std"],
         seasons,
         std_outliers,
-        title="2D Non-Metric MDS Map (With Standardization)",
-        subtitle=f"Monotone Spline SMACOF on Standardized Dissimilarities | Kruskal Stress-1 = {stress_curves['nonmetric_std'][1]:.4f}",
-        x_label="Non-Metric MDS Dimension 1",
-        y_label="Non-Metric MDS Dimension 2",
+        title="2D Non-Metric MDS (With Standardization)",
+        subtitle=f"Standardized data | Stress = {stress_curves['nonmetric_std'][1]:.4f}",
+        x_label="Dimension 1",
+        y_label="Dimension 2",
         output_png=os.path.join(BASE_DIR, "mds_nonmetric_std.png"),
     )
     plot_2d_embedding(
         tsne_raw,
         seasons,
         raw_outliers,
-        title="2D t-SNE Map (Without Standardization)",
-        subtitle=f"Perplexity = 30, 600 Iterations | Final KL Divergence = {kl_raw:.4f}",
-        x_label="t-SNE Dimension 1",
-        y_label="t-SNE Dimension 2",
+        title="2D t-SNE (Without Standardization)",
+        subtitle="Raw data | Perplexity = 30",
+        x_label="t-SNE 1",
+        y_label="t-SNE 2",
         output_png=os.path.join(BASE_DIR, "tsne_raw.png"),
     )
     plot_2d_embedding(
         tsne_std,
         seasons,
         std_outliers,
-        title="2D t-SNE Map (With Standardization)",
-        subtitle=f"Perplexity = 30, 600 Iterations | Final KL Divergence = {kl_std:.4f}",
-        x_label="t-SNE Dimension 1",
-        y_label="t-SNE Dimension 2",
+        title="2D t-SNE (With Standardization)",
+        subtitle="Standardized data | Perplexity = 30",
+        x_label="t-SNE 1",
+        y_label="t-SNE 2",
         output_png=os.path.join(BASE_DIR, "tsne_std.png"),
     )
 
