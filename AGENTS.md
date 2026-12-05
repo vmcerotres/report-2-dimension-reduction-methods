@@ -12,6 +12,7 @@ This repository is configured to synchronize automatically with GitHub (`https:/
 3. **Single Deliverable Folder (`report_2/`):**
    - All final deliverables for the professor (`script.py`, `Report_2_PCA.pdf`, the 15 PNG charts for PCA/MDS/t-SNE, and the dataset folder `forty+soybean+cultivars+from+subsequent+harvests/`) live **exclusively** inside `report_2/`. Do not duplicate them in the workspace root, and do not put `.tex` or `.md` files inside `report_2/`.
    - `report_2/` must remain completely clean of any `.agent`, `.agents`, `.git`, auxiliary LaTeX files, or AI-related references so it can be submitted directly to the professor.
+   - Keep the writing tone in `Report_2_PCA.tex` and code comments in `report_2/script.py` natural and simple (1st-year Computer Science student level, mid-level B1/B2 English, avoiding overly advanced or PhD-level statistical jargon).
 4. **Automatic GitHub Push:**
    - The `.agents/hooks.json` (`PostToolUse` and `SessionStart` hooks) automatically executes `.agents/auto_sync.sh` to compile the PDF and stage, commit, and push all changes to `origin main`.
    - If you run a script or modify files directly and want to ensure immediate synchronization, run:
