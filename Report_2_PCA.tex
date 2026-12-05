@@ -23,7 +23,7 @@
 }
 
 \title{\vspace{3cm}\textbf{\LARGE Data Exploration and Analytics: Assignment 03}\\[0.4em]
-\large Dimension Reduction Methods (PCA, MDS, and t-SNE) on Forty Soybean Cultivars from Subsequent Harvests}
+\large Dimension Reduction Methods (PCA, MDS and t-SNE) on Forty Soybean Cultivars}
 \author{Claudia Rodr\'iguez Lorenzo, Leire Guevara Rom\'an, V\'ictor Mu\~noz Cuadrado}
 \date{December 5, 2026}
 
@@ -33,22 +33,22 @@
 \vspace{0.6cm}
 \begin{abstract}
 \noindent
-This report presents a comprehensive dimension reduction study of the \textit{Forty Soybean Cultivars from Subsequent Harvests} dataset ($n = 320$ observations) using \textbf{Principal Component Analysis (PCA)}, \textbf{Multidimensional Scaling (MDS)}, and \textbf{t-Distributed Stochastic Neighbor Embedding (t-SNE)}. Following the assignment instructions, the target variable Grain Yield (\texttt{GY}) and experimental design identifiers (\texttt{Season}, \texttt{Cultivar}, \texttt{Repetition}) are omitted, leaving 7 continuous agronomic features (\texttt{PH}, \texttt{IFP}, \texttt{NLP}, \texttt{NGP}, \texttt{NGL}, \texttt{NS}, and \texttt{MHG}). Using Python (\texttt{script.py}), we first perform and compare PCA on the sample covariance matrix and on the Pearson correlation matrix (examining matrix structures, eigenvalues, explained variance thresholds of 90\%, 95\%, and 99\%, scree plots, eigenvectors, factor loadings, equations of the first three principal components, and 2D/3D projections). Second, we apply Metric and Non-Metric MDS (both without and with standardization, producing four 2D maps) and analyze Kruskal's Stress-1 across $d = 1,\dots,7$ dimensions. Third, we compute 2D t-SNE embeddings without and with standardization to evaluate the impact of variable scaling on local neighborhood structure. Finally, we evaluate whether outliers can be located across all point maps and verify whether they correspond to the same observations identified in PCA.
+In this report we apply dimension reduction methods to the \textit{Forty Soybean Cultivars from Subsequent Harvests} dataset ($n = 320$ rows). As indicated in class, we omit the target variable Grain Yield (\texttt{GY}) and the identifier columns (\texttt{Season}, \texttt{Cultivar}, \texttt{Repetition}), keeping the 7 numerical variables (\texttt{PH}, \texttt{IFP}, \texttt{NLP}, \texttt{NGP}, \texttt{NGL}, \texttt{NS} and \texttt{MHG}). Using Python (\texttt{script.py}), we first do Principal Component Analysis (PCA) twice: once with the covariance matrix and once with the correlation matrix. Then we apply Multidimensional Scaling (MDS, metric and non-metric, with and without standardization) and t-SNE (with and without standardization) to make 2D point maps. Finally, we check if we can spot outliers in the maps and compare them with the outliers found in PCA.
 \end{abstract}
 
 \newpage
 \tableofcontents
 \newpage
 
-\section{Dataset Overview and Selected Features}
+\section{Dataset Overview and Selected Variables}
 
-The dataset \textit{Forty Soybean Cultivars from Subsequent Harvests} (\texttt{data.csv}) contains 320 observations from an agricultural experiment evaluating 40 soybean cultivars across 2 consecutive seasons and 4 repetitions. To perform dimension reduction on the explanatory traits without target leakage, the target variable \textbf{Grain Yield (\texttt{GY})} and the categorical design factors (\texttt{Season}, \texttt{Cultivar}, \texttt{Repetition}) are excluded.
+The dataset \textit{Forty Soybean Cultivars from Subsequent Harvests} (\texttt{data.csv}) has 320 observations from 40 soybean cultivars measured in 2 seasons and 4 repetitions. For this assignment, we omit the target variable \textbf{Grain Yield (\texttt{GY})} and the categorical/ID columns (\texttt{Season}, \texttt{Cultivar}, \texttt{Repetition}) so that the covariance matrix, correlation matrix and dimension reduction methods only use the 7 numerical input variables.
 
-Table~\ref{tab:dataset} summarizes the 7 quantitative predictor variables included in the PCA, MDS, and t-SNE analyses, along with their sample means ($\bar{x}$), standard deviations ($s$), and sample variances ($s^2$).
+Table~\ref{tab:dataset} shows the 7 variables with their mean, standard deviation and variance.
 
 \begin{table}[H]
 \centering
-\caption{Descriptive statistics of the 7 continuous soybean features ($n = 320$).}
+\caption{Basic statistics of the 7 numerical variables ($n = 320$, target \texttt{GY} omitted).}
 \label{tab:dataset}
 \begin{tabular}{llrrr}
 \toprule
@@ -66,13 +66,13 @@ Table~\ref{tab:dataset} summarizes the 7 quantitative predictor variables includ
 \end{table}
 
 \noindent
-\textbf{Interpretation:} The 7 features are measured in different physical units (centimeters, counts per plant, grains per pod, and grams) and exhibit very different numerical scales. In particular, \texttt{NGP} has a sample variance of $3659.59$, whereas \texttt{NGL} and \texttt{NS} have variances of only $0.71$ and $2.17$. Performing PCA, MDS, and t-SNE both without and with standardization allows us to evaluate how variable scaling affects dimension reduction and outlier visibility.
+\textbf{Note on scales:} The variables are measured in very different units (cm, counts, grams). For example, \texttt{NGP} has a variance of $3659.59$, while \texttt{NGL} has a variance of $0.71$. Because of this difference, doing the analysis with and without standardization will give very different results.
 
 \section{PCA Using the Covariance Matrix}
 
-\subsection{Covariance Matrix and Heatmap}
+\subsection{Covariance Matrix}
 
-Table~\ref{tab:cov_matrix} reports the sample covariance matrix computed on the 7 continuous features (omitting \texttt{GY}), and Figure~\ref{fig:cov_matrix} displays the corresponding heatmap.
+Table~\ref{tab:cov_matrix} and Figure~\ref{fig:cov_matrix} show the covariance matrix of the 7 input variables (without the target variable \texttt{GY}).
 
 \begin{table}[H]
 \centering
@@ -96,20 +96,20 @@ Table~\ref{tab:cov_matrix} reports the sample covariance matrix computed on the 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.68\textwidth]{covariance_matrix.png}
-\caption{Heatmap of the sample covariance matrix.}
+\caption{Covariance matrix heatmap.}
 \label{fig:cov_matrix}
 \end{figure}
 
 \noindent
-\textbf{Interpretation:} The total variance across all 7 variables is $\sum_{i=1}^7 s_i^2 = 4539.7587$. On its own, \texttt{NGP} accounts for $3659.5880 / 4539.7587 = 80.61\%$ of the total unscaled variance, followed by \texttt{NLP} ($8.87\%$) and \texttt{MHG} ($8.48\%$). The largest off-diagonal covariance also occurs between \texttt{NLP} and \texttt{NGP} ($\text{Cov} = 827.7090$).
+\textbf{Interpretation:} The total variance is $4539.76$. Just one variable, \texttt{NGP}, represents $80.6\%$ of the total variance because its values are much bigger than the other columns. The biggest covariance between two different variables is between \texttt{NLP} and \texttt{NGP} ($827.71$).
 
-\subsection{Eigenvalues Table and Explained Variability}
+\subsection{Eigenvalues Table}
 
-Table~\ref{tab:cov_eigen} details the eigenvalues ($\lambda_k$), the percentage of variance explained by each principal component, and the cumulative variance percentage for the covariance-based PCA.
+Table~\ref{tab:cov_eigen} shows the eigenvalues, explained variance percentage and cumulative variance for each principal component.
 
 \begin{table}[H]
 \centering
-\caption{Eigenvalues and explained variance for PCA on the Covariance Matrix.}
+\caption{Eigenvalues table for PCA on the Covariance Matrix.}
 \label{tab:cov_eigen}
 \begin{tabular}{lrrr}
 \toprule
@@ -129,42 +129,40 @@ Table~\ref{tab:cov_eigen} details the eigenvalues ($\lambda_k$), the percentage 
 \end{table}
 
 \noindent
-\textbf{Answers to Assignment Questions (Covariance Matrix):}
+\textbf{Answers to the questions (Covariance Matrix):}
 \begin{itemize}
-    \item \textbf{How many principal components should be used to account for:}
+    \item \textbf{How many principal components are needed for:}
     \begin{itemize}
-        \item \textbf{a) 90\% of the variability:} \textbf{2 principal components} (\texttt{PC1} and \texttt{PC2} account for \textbf{93.51\%}).
-        \item \textbf{b) 95\% of the variability:} \textbf{3 principal components} (\texttt{PC1} to \texttt{PC3} account for \textbf{98.10\%}).
-        \item \textbf{c) 99\% of the variability:} \textbf{4 principal components} (\texttt{PC1} to \texttt{PC4} account for \textbf{99.79\%}).
+        \item \textbf{a) 90\% of variability:} \textbf{2 PCs} (cumulative variance = \textbf{93.51\%}).
+        \item \textbf{b) 95\% of variability:} \textbf{3 PCs} (cumulative variance = \textbf{98.10\%}).
+        \item \textbf{c) 99\% of variability:} \textbf{4 PCs} (cumulative variance = \textbf{99.79\%}).
     \end{itemize}
-    \item \textbf{Percentage of variability accounted for by the first two and first three PCs:}
+    \item \textbf{Variability explained by the first two and first three PCs:}
     \begin{itemize}
-        \item \textbf{First 2 principal components:} \textbf{93.51\%} ($85.01\% + 8.50\%$).
-        \item \textbf{First 3 principal components:} \textbf{98.10\%} ($85.01\% + 8.50\% + 4.59\%$).
+        \item \textbf{First 2 PCs:} \textbf{93.51\%}.
+        \item \textbf{First 3 PCs:} \textbf{98.10\%}.
     \end{itemize}
 \end{itemize}
 
 \subsection{Scree Plot}
 
-Figure~\ref{fig:cov_scree} displays the scree plot of individual and cumulative explained variance across all 7 components for the covariance matrix PCA.
-
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.72\textwidth]{cov_scree_plot.png}
-\caption{Scree plot of individual and cumulative variance explained (Covariance Matrix).}
+\caption{Scree plot for PCA on the Covariance Matrix.}
 \label{fig:cov_scree}
 \end{figure}
 
 \noindent
-\textbf{Interpretation:} The scree plot shows a very sharp drop after \texttt{PC1} ($85.01\% \rightarrow 8.50\%$). The cumulative curve crosses the $90\%$ threshold at \texttt{PC2} ($93.51\%$) and the $95\%$ threshold at \texttt{PC3} ($98.10\%$), while \texttt{PC5}--\texttt{PC7} contribute less than $0.25\%$ combined.
+\textbf{Interpretation:} We can see a huge drop right after \texttt{PC1} (from $85.01\%$ to $8.50\%$). The cumulative line already goes above $90\%$ at \texttt{PC2} and above $95\%$ at \texttt{PC3}. Components 5, 6 and 7 add almost nothing.
 
 \subsection{Factor Loadings and Eigenvectors}
 
-Table~\ref{tab:cov_eigvecs} presents the normalized eigenvectors $e_{ik}$ (the linear combination weights), and Table~\ref{tab:cov_loadings} reports the factor loadings $L_{ik} = \text{Corr}(X_i, \text{PC}_k) = \frac{e_{ik}\sqrt{\lambda_k}}{s_i}$, which measure the linear correlation between each original variable and each principal component.
+Table~\ref{tab:cov_eigvecs} shows the eigenvector weights used to build each PC, and Table~\ref{tab:cov_loadings} shows the factor loadings (correlations between each variable and each PC).
 
 \begin{table}[H]
 \centering
-\caption{Eigenvectors (linear combination weights $e_{ik}$) for the Covariance Matrix.}
+\caption{Eigenvectors (weights) for the Covariance Matrix.}
 \label{tab:cov_eigvecs}
 \begin{tabular}{lrrrrrrr}
 \toprule
@@ -183,7 +181,7 @@ Table~\ref{tab:cov_eigvecs} presents the normalized eigenvectors $e_{ik}$ (the l
 
 \begin{table}[H]
 \centering
-\caption{Factor loadings (correlations between variables and PCs) for the Covariance Matrix.}
+\caption{Factor loadings for the Covariance Matrix.}
 \label{tab:cov_loadings}
 \begin{tabular}{lrrrrrrr}
 \toprule
@@ -202,7 +200,7 @@ Table~\ref{tab:cov_eigvecs} presents the normalized eigenvectors $e_{ik}$ (the l
 
 \subsection{Equations of the First Three Principal Components}
 
-Let $X'_i = X_i - \bar{X}_i$ denote the mean-centered variables. Using the eigenvector weights from Table~\ref{tab:cov_eigvecs}, the mathematical representations of the first three principal components are:
+Using the centered variables $X'_i = X_i - \bar{X}_i$, the equations for the first three principal components are:
 {\footnotesize
 \begin{align}
 \text{PC}_1 &= 0.0107\,\text{PH}' - 0.0024\,\text{IFP}' + 0.2330\,\text{NLP}' + 0.9723\,\text{NGP}' + 0.0079\,\text{NGL}' + 0.0090\,\text{NS}' + 0.0106\,\text{MHG}' \\
@@ -213,35 +211,37 @@ Let $X'_i = X_i - \bar{X}_i$ denote the mean-centered variables. Using the eigen
 
 \subsection{2D and 3D Principal Component Plots}
 
-Figures~\ref{fig:cov_2d} and \ref{fig:cov_3d} illustrate the 2D projection (\texttt{PC1} vs.\ \texttt{PC2}) and the 3D projection (\texttt{PC1}, \texttt{PC2}, \texttt{PC3}) of the 320 observations stratified by \texttt{Season}.
+Figures~\ref{fig:cov_2d} and \ref{fig:cov_3d} show the 2D plot (PC1 vs.\ PC2) and the 3D plot (PC1, PC2, PC3), colored by \texttt{Season}.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{cov_pca_2d.png}
-\caption{2D graph of the first two principal components using the Covariance Matrix (93.51\% explained variance).}
+\includegraphics[width=0.70\textwidth]{cov_pca_2d.png}
+\caption{2D PCA plot using the Covariance Matrix (93.51\% of variance).}
 \label{fig:cov_2d}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{cov_pca_3d.png}
-\caption{3D graph of the first three principal components using the Covariance Matrix (98.10\% explained variance).}
+\includegraphics[width=0.70\textwidth]{cov_pca_3d.png}
+\caption{3D PCA plot using the Covariance Matrix (98.10\% of variance).}
 \label{fig:cov_3d}
 \end{figure}
 
-\subsection{Description and Interpretation (Covariance Matrix PCA)}
+\subsection{Description and Interpretation}
 
-\begin{enumerate}
-    \item \textbf{Dominance of High-Magnitude Traits:} Because covariance PCA operates on unstandardized units, each component is pulled toward the variable with the largest numerical variance. \textbf{PC1 (85.01\%)} is almost identical to \texttt{NGP} (weight $0.9723$, factor loading $r = 0.9985$), while also correlating with \texttt{NLP} ($r = 0.7211$) and \texttt{NGL} ($r = 0.5839$) due to their biological association with total grain count.
-    \item \textbf{Orthogonal Seed Weight Axis (\texttt{PC2}):} \textbf{PC2 (8.50\%)} has an eigenvector weight of $0.9977$ and a factor loading of $0.9984$ on \texttt{MHG} (Mass of 100 Grains). In Figure~\ref{fig:cov_2d}, the \texttt{MHG} loading arrow points straight up along the vertical \texttt{PC2} axis, completely perpendicular to the horizontal \texttt{NGP}/\texttt{NLP} axis.
-    \item \textbf{Pod Count Contrast (\texttt{PC3}):} \textbf{PC3 (4.59\%)} is dominated by \texttt{NLP} (weight $0.9544$, loading $0.6867$) contrasted against \texttt{NGL} (loading $-0.6921$). Similarly, \texttt{PC4} ($1.69\%$) isolates Plant Height (\texttt{PH}, weight $0.9780$, loading $0.9566$). Thus, covariance PCA simply orders the individual variables from largest variance to smallest variance rather than extracting balanced multi-trait components.
-\end{enumerate}
+Because the data is not standardized, the variables with bigger numbers dominate the PCA:
+\begin{itemize}
+    \item \textbf{PC1 (85.01\%)} is almost completely controlled by \texttt{NGP} (weight $0.9723$, loading $0.9985$) and partly by \texttt{NLP} (loading $0.7211$).
+    \item \textbf{PC2 (8.50\%)} is almost only \texttt{MHG} (weight $0.9977$, loading $0.9984$). In the 2D graph, the \texttt{MHG} arrow goes straight up along PC2.
+    \item \textbf{PC3 (4.59\%)} mainly reflects \texttt{NLP} (weight $0.9544$) versus \texttt{NGL} (loading $-0.6921$).
+    \item Variables with smaller values like \texttt{NGL}, \texttt{NS} and \texttt{IFP} have almost zero weight in the first three components just because of their units, not because they are unimportant.
+\end{itemize}
 
 \section{PCA Using the Correlation Matrix}
 
-\subsection{Correlation Matrix and Heatmap}
+\subsection{Correlation Matrix}
 
-Standardizing the variables to zero mean and unit variance ($s_i^2 = 1.0$) yields the Pearson correlation matrix shown in Table~\ref{tab:corr_matrix} and visualized in Figure~\ref{fig:corr_matrix}.
+When we standardize all variables (mean $= 0$, standard deviation $= 1$), we obtain the correlation matrix shown in Table~\ref{tab:corr_matrix} and Figure~\ref{fig:corr_matrix} (again omitting \texttt{GY}).
 
 \begin{table}[H]
 \centering
@@ -265,20 +265,20 @@ Standardizing the variables to zero mean and unit variance ($s_i^2 = 1.0$) yield
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.68\textwidth]{correlation_matrix.png}
-\caption{Heatmap of the Pearson correlation matrix.}
+\caption{Correlation matrix heatmap.}
 \label{fig:corr_matrix}
 \end{figure}
 
 \noindent
-\textbf{Interpretation:} The correlation matrix highlights three strong positive relationships among reproductive traits: \texttt{NLP} and \texttt{NGP} ($r = 0.6818$), \texttt{NGP} and \texttt{NGL} ($r = 0.6215$), and \texttt{NLP} and \texttt{NS} ($r = 0.5219$). Moderate positive correlations also exist between \texttt{NS} and \texttt{NGP} ($r = 0.3597$), \texttt{IFP} and \texttt{NS} ($r = 0.3444$), and \texttt{PH} and \texttt{IFP} ($r = 0.3254$). Meanwhile, \texttt{MHG} shows near-zero correlations with all other features ($|r| \le 0.1293$).
+\textbf{Interpretation:} The strongest positive correlations are between \texttt{NLP} and \texttt{NGP} ($0.68$), \texttt{NGP} and \texttt{NGL} ($0.62$), and \texttt{NLP} and \texttt{NS} ($0.52$). There are also moderate correlations between \texttt{NS}--\texttt{NGP} ($0.36$), \texttt{IFP}--\texttt{NS} ($0.34$), and \texttt{PH}--\texttt{IFP} ($0.33$). On the other hand, \texttt{MHG} has very weak correlation with everything else.
 
-\subsection{Eigenvalues Table and Explained Variability}
+\subsection{Eigenvalues Table}
 
-Table~\ref{tab:corr_eigen} summarizes the eigenvalues ($\lambda_k$), individual variance percentages, and cumulative variance percentages for the correlation-based PCA (where total standardized variance equals $7.0000$).
+Table~\ref{tab:corr_eigen} shows the eigenvalues and variance percentages for PCA using the correlation matrix (total variance $= 7$).
 
 \begin{table}[H]
 \centering
-\caption{Eigenvalues and explained variance for PCA on the Correlation Matrix.}
+\caption{Eigenvalues table for PCA on the Correlation Matrix.}
 \label{tab:corr_eigen}
 \begin{tabular}{lrrr}
 \toprule
@@ -298,42 +298,40 @@ Table~\ref{tab:corr_eigen} summarizes the eigenvalues ($\lambda_k$), individual 
 \end{table}
 
 \noindent
-\textbf{Answers to Assignment Questions (Correlation Matrix):}
+\textbf{Answers to the questions (Correlation Matrix):}
 \begin{itemize}
-    \item \textbf{How many principal components should be used to account for:}
+    \item \textbf{How many principal components are needed for:}
     \begin{itemize}
-        \item \textbf{a) 90\% of the variability:} \textbf{5 principal components} (\texttt{PC1} to \texttt{PC5} account for \textbf{94.97\%}).
-        \item \textbf{b) 95\% of the variability:} \textbf{6 principal components} (\texttt{PC1} to \texttt{PC6} account for \textbf{99.35\%}).
-        \item \textbf{c) 99\% of the variability:} \textbf{6 principal components} (\texttt{PC1} to \texttt{PC6} account for \textbf{99.35\%}).
+        \item \textbf{a) 90\% of variability:} \textbf{5 PCs} (cumulative variance = \textbf{94.97\%}).
+        \item \textbf{b) 95\% of variability:} \textbf{6 PCs} (cumulative variance = \textbf{99.35\%}).
+        \item \textbf{c) 99\% of variability:} \textbf{6 PCs} (cumulative variance = \textbf{99.35\%}).
     \end{itemize}
-    \item \textbf{Percentage of variability accounted for by the first two and first three PCs:}
+    \item \textbf{Variability explained by the first two and first three PCs:}
     \begin{itemize}
-        \item \textbf{First 2 principal components:} \textbf{54.04\%} ($30.95\% + 23.09\%$).
-        \item \textbf{First 3 principal components:} \textbf{69.35\%} ($30.95\% + 23.09\% + 15.30\%$).
+        \item \textbf{First 2 PCs:} \textbf{54.04\%}.
+        \item \textbf{First 3 PCs:} \textbf{69.35\%}.
     \end{itemize}
 \end{itemize}
 
 \subsection{Scree Plot}
 
-Figure~\ref{fig:corr_scree} displays the scree plot for the correlation matrix PCA.
-
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.72\textwidth]{corr_scree_plot.png}
-\caption{Scree plot of individual and cumulative variance explained (Correlation Matrix).}
+\caption{Scree plot for PCA on the Correlation Matrix.}
 \label{fig:corr_scree}
 \end{figure}
 
 \noindent
-\textbf{Interpretation:} Unlike the covariance scree plot, the explained variance is distributed across multiple components: \texttt{PC1} ($30.95\%$), \texttt{PC2} ($23.09\%$), \texttt{PC3} ($15.30\%$), \texttt{PC4} ($13.98\%$), and \texttt{PC5} ($11.64\%$). Under the Kaiser criterion ($\lambda_k > 1$), the first 3 components are retained (with \texttt{PC4} borderline at $\lambda_4 = 0.9789$). Furthermore, \texttt{PC7} has an eigenvalue close to zero ($\lambda_7 = 0.0458$, $0.65\%$) because \texttt{NGP} is structurally determined by \texttt{NLP} and \texttt{NGL} ($\text{NGP} \approx \text{NLP} \times \text{NGL}$), allowing 6 components to capture $99.35\%$ of total variance.
+\textbf{Interpretation:} Here the variance is spread much more evenly across the components. The first three components have eigenvalues greater than 1 (Kaiser rule), explaining $69.35\%$ together. The last component (\texttt{PC7}) is very small ($0.65\%$) because \texttt{NGP} is closely related to $\texttt{NLP} \times \texttt{NGL}$.
 
 \subsection{Factor Loadings and Eigenvectors}
 
-Table~\ref{tab:corr_eigvecs} presents the eigenvectors $e_{ik}$ and Table~\ref{tab:corr_loadings} reports the factor loadings $L_{ik} = e_{ik}\sqrt{\lambda_k}$ for the correlation matrix PCA.
+Table~\ref{tab:corr_eigvecs} presents the eigenvectors and Table~\ref{tab:corr_loadings} shows the factor loadings.
 
 \begin{table}[H]
 \centering
-\caption{Eigenvectors (linear combination weights $e_{ik}$) for the Correlation Matrix.}
+\caption{Eigenvectors (weights) for the Correlation Matrix.}
 \label{tab:corr_eigvecs}
 \begin{tabular}{lrrrrrrr}
 \toprule
@@ -352,7 +350,7 @@ Table~\ref{tab:corr_eigvecs} presents the eigenvectors $e_{ik}$ and Table~\ref{t
 
 \begin{table}[H]
 \centering
-\caption{Factor loadings (correlations between variables and PCs) for the Correlation Matrix.}
+\caption{Factor loadings for the Correlation Matrix.}
 \label{tab:corr_loadings}
 \begin{tabular}{lrrrrrrr}
 \toprule
@@ -371,7 +369,7 @@ Table~\ref{tab:corr_eigvecs} presents the eigenvectors $e_{ik}$ and Table~\ref{t
 
 \subsection{Equations of the First Three Principal Components}
 
-Let $X^*_i = \frac{X_i - \bar{X}_i}{s_i}$ denote the standardized variables. Using the eigenvector weights from Table~\ref{tab:corr_eigvecs}, the mathematical representations of the first three principal components are:
+Using the standardized variables $X^*_i = \frac{X_i - \bar{X}_i}{s_i}$, the equations for the first three principal components are:
 {\footnotesize
 \begin{align}
 \text{PC}_1 &= 0.1227\,\text{PH}^* + 0.1412\,\text{IFP}^* + 0.5733\,\text{NLP}^* + 0.6016\,\text{NGP}^* + 0.2317\,\text{NGL}^* + 0.4682\,\text{NS}^* - 0.0389\,\text{MHG}^* \\
@@ -382,258 +380,210 @@ Let $X^*_i = \frac{X_i - \bar{X}_i}{s_i}$ denote the standardized variables. Usi
 
 \subsection{2D and 3D Principal Component Plots}
 
-Figures~\ref{fig:corr_2d} and \ref{fig:corr_3d} show the 2D projection (\texttt{PC1} vs.\ \texttt{PC2}) and the 3D projection (\texttt{PC1}, \texttt{PC2}, \texttt{PC3}) obtained from the correlation matrix PCA.
+Figures~\ref{fig:corr_2d} and \ref{fig:corr_3d} show the 2D and 3D plots for PCA using the correlation matrix.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{corr_pca_2d.png}
-\caption{2D graph of the first two principal components using the Correlation Matrix (54.04\% explained variance).}
+\includegraphics[width=0.70\textwidth]{corr_pca_2d.png}
+\caption{2D PCA plot using the Correlation Matrix (54.04\% of variance).}
 \label{fig:corr_2d}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{corr_pca_3d.png}
-\caption{3D graph of the first three principal components using the Correlation Matrix (69.35\% explained variance).}
+\includegraphics[width=0.70\textwidth]{corr_pca_3d.png}
+\caption{3D PCA plot using the Correlation Matrix (69.35\% of variance).}
 \label{fig:corr_3d}
 \end{figure}
 
-\subsection{Description and Interpretation (Correlation Matrix PCA)}
+\subsection{Description and Interpretation}
 
-\begin{enumerate}
-    \item \textbf{PC1 -- Overall Plant Productivity and Branching (30.95\%):} \texttt{PC1} shows strong positive factor loadings with \texttt{NGP} ($0.8854$), \texttt{NLP} ($0.8439$), and \texttt{NS} ($0.6892$). Biologically, this axis represents the reproductive volume of the plant: plants with more stems (\texttt{NS}) develop more pods (\texttt{NLP}) and consequently more total grains (\texttt{NGP}). In Figure~\ref{fig:corr_2d}, Season~1 observations (blue) generally shift toward positive \texttt{PC1} values compared to Season~2 (green).
-    \item \textbf{PC2 -- Pod Fertility vs.\ Structural Insertion Height (23.09\%):} \texttt{PC2} has a strong positive loading on \texttt{NGL} ($0.7224$) and \texttt{NGP} ($0.4059$), opposed by negative loadings on \texttt{IFP} ($-0.7042$), \texttt{PH} ($-0.4526$), and \texttt{NS} ($-0.3711$). It separates plants with high grain density per pod and lower pod insertion from taller plants with high first-pod insertion and fewer seeds per pod.
-    \item \textbf{PC3 -- Vegetative Stature vs.\ Branching Architecture (15.30\%):} \texttt{PC3} is driven primarily by \texttt{PH} (loading $+0.7680$) against \texttt{NS} (loading $-0.4194$), distinguishing tall, single-stem plants from shorter, highly branched plants.
-    \item \textbf{PC4 -- Independent Grain Weight Dimension (13.98\%):} \texttt{PC4} is dominated by \texttt{MHG} (loading $+0.8867$), confirming that hundred-grain weight behaves as an independent agronomic trait that does not covary linearly with pod or stem numbers.
-\end{enumerate}
+After standardization, every variable has the same weight and the components are much easier to interpret:
+\begin{itemize}
+    \item \textbf{PC1 (30.95\%)} has high positive loadings on \texttt{NGP} ($0.89$), \texttt{NLP} ($0.84$) and \texttt{NS} ($0.69$). It represents the general production of stems, pods and grains of the plant. In Figure~\ref{fig:corr_2d}, Season~1 points (blue) tend to have slightly higher PC1 values than Season~2 (green).
+    \item \textbf{PC2 (23.09\%)} contrasts \texttt{NGL} (grains per pod, $+0.72$) against \texttt{IFP} (first pod height, $-0.70$) and \texttt{PH} ($-0.45$).
+    \item \textbf{PC3 (15.30\%)} mainly separates tall plants (\texttt{PH}, $+0.77$) from plants with more stems (\texttt{NS}, $-0.42$).
+    \item \textbf{PC4 (13.98\%)} is dominated by \texttt{MHG} ($+0.89$), showing that grain weight is mostly independent from the other variables.
+\end{itemize}
 
-\section{Discussion of PCA Results}
+\section{Comparison of Both PCA Methods}
 
-Table~\ref{tab:comparison} compares the key numerical results obtained from the two PCA approaches.
+Table~\ref{tab:comparison} summarizes the main differences between the two PCA approaches.
 
 \begin{table}[H]
 \centering
-\caption{Comparison between Covariance Matrix PCA and Correlation Matrix PCA.}
+\caption{Summary comparison between Covariance PCA and Correlation PCA.}
 \label{tab:comparison}
 \begin{tabular}{lcc}
 \toprule
-\textbf{Criterion} & \textbf{a) Covariance Matrix PCA} & \textbf{b) Correlation Matrix PCA} \\
+\textbf{Metric} & \textbf{a) Covariance Matrix PCA} & \textbf{b) Correlation Matrix PCA} \\
 \midrule
-Input transformation & Centered ($X - \bar{X}$) & Standardized ($(X - \bar{X})/s$) \\
-Variance of first 2 PCs & 93.51\% (85.01\% + 8.50\%) & 54.04\% (30.95\% + 23.09\%) \\
-Variance of first 3 PCs & 98.10\% (+ 4.59\%) & 69.35\% (+ 15.30\%) \\
-PCs for $\ge 90\%$ variability & 2 PCs (93.51\%) & 5 PCs (94.97\%) \\
-PCs for $\ge 95\%$ variability & 3 PCs (98.10\%) & 6 PCs (99.35\%) \\
-PCs for $\ge 99\%$ variability & 4 PCs (99.79\%) & 6 PCs (99.35\%) \\
-Primary drivers of PC1 & \texttt{NGP} ($r = 0.9985$) & \texttt{NGP} ($0.8854$), \texttt{NLP} ($0.8439$), \texttt{NS} ($0.6892$) \\
+Data used & Centered ($X - \bar{X}$) & Standardized ($(X - \bar{X})/s$) \\
+Variance of first 2 PCs & 93.51\% & 54.04\% \\
+Variance of first 3 PCs & 98.10\% & 69.35\% \\
+PCs needed for 90\% & 2 PCs (93.51\%) & 5 PCs (94.97\%) \\
+PCs needed for 95\% & 3 PCs (98.10\%) & 6 PCs (99.35\%) \\
+PCs needed for 99\% & 4 PCs (99.79\%) & 6 PCs (99.35\%) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{enumerate}
-    \item \textbf{Impact of Measurement Units and Scale Disparity:} In the covariance matrix PCA, the variance of \texttt{NGP} ($3659.59$) is more than 5,000 times larger than the variance of \texttt{NGL} ($0.71$). Consequently, the covariance eigenvalue decomposition attributes $85.01\%$ of the total variance to a single component (\texttt{PC1}) that nearly replicates \texttt{NGP}, while \texttt{PC2} ($8.50\%$) replicates \texttt{MHG} and \texttt{PC3} ($4.59\%$) replicates \texttt{NLP}. Small-scale traits (\texttt{NGL}, \texttt{NS}, \texttt{IFP}) receive negligible weights in the first three equations.
-    \item \textbf{Superiority of Correlation Matrix PCA for Heterogeneous Traits:} Because our dataset combines variables with incompatible units (centimeters, counts, ratios, and grams), standardizing each variable to unit variance is essential. The correlation matrix PCA prevents high-count variables from monopolizing the components and reveals genuine multi-variable relationships.
-    \item \textbf{Dimensionality and Collinearity Insight:} Even after standardization, the 7 features can be compressed to 6 components while retaining $99.35\%$ of the variance because \texttt{PC7} ($\lambda_7 = 0.0458$) reflects the multiplicative dependency $\text{NGP} \approx \text{NLP} \times \text{NGL}$. Meanwhile, the first three correlation components capture $69.35\%$ of the total standardized variance across three interpretable axes: reproductive capacity (\texttt{PC1}), pod fertility vs.\ insertion height (\texttt{PC2}), and plant stature vs.\ branching (\texttt{PC3}).
-\end{enumerate}
+\noindent
+Even though Covariance PCA reaches 90\% with only 2 components, this happens only because \texttt{NGP} and \texttt{MHG} have much bigger numbers than the other variables. Since the 7 features have different measurement units, \textbf{PCA on the Correlation Matrix is better for this dataset} because it treats all variables fairly.
 
 \section{Multidimensional Scaling (MDS)}
 
-\subsection{Methodology and Stress Formulation}
-
-Multidimensional Scaling (MDS) embeds the $n = 320$ observations into a lower-dimensional Euclidean space $\mathbb{R}^d$ ($d \in \{1, \dots, 7\}$) such that the embedded pairwise distances $d_{ij}(Y)$ approximate the original pairwise dissimilarities $\delta_{ij}$ computed from the 7 continuous features (excluding \texttt{GY}). Two complementary formulations are evaluated, each both \textbf{without standardization} (raw Euclidean distances) and \textbf{with z-score standardization}:
-
-\begin{itemize}
-    \item \textbf{Metric MDS (SMACOF):} Minimizes Kruskal's Stress-1 directly with respect to raw Euclidean dissimilarities $\delta_{ij}$ via iterative Guttman majorization initialized from classical MDS:
-    \begin{equation}
-        \text{Stress-1}_{\text{metric}} = \sqrt{\frac{\sum_{i < j} \bigl(\delta_{ij} - d_{ij}(Y)\bigr)^2}{\sum_{i < j} \delta_{ij}^2}}.
-    \end{equation}
-    \item \textbf{Non-Metric MDS (Monotone Spline SMACOF):} Preserves only the \emph{ordinal rank order} of pairwise dissimilarities by fitting non-decreasing disparities $\hat{d}_{ij} = f(\delta_{ij})$:
-    \begin{equation}
-        \text{Stress-1}_{\text{non-metric}} = \sqrt{\frac{\sum_{i < j} \bigl(d_{ij}(Y) - \hat{d}_{ij}\bigr)^2}{\sum_{i < j} d_{ij}(Y)^2}}.
-    \end{equation}
-    \textit{Methodological Note on Outlier Degeneracy:} In standardized 7D space, Observation~\#175 (\texttt{NK 7777 IPRO}, Season~2, Rep~3; \texttt{NGL} $= 14.86$, \texttt{NGP} $= 683.40$) lies strictly farther from every other sample ($\min_{j \ne 175} \delta_{175,j} = 11.97$) than the entire diameter of the remaining 319 samples ($\max_{a,b \ne 175} \delta_{ab} = 8.97$). Under completely unconstrained step-function isotonic regression, this separation triggers classical Kruskal Stress-1 degeneracy (collapsing the 319 regular points into a single point to achieve artificial Stress $\approx 0.0001$). Following Borg and Groenen's safeguard against ordinal degeneracy, we employ smooth monotone spline (non-negative hinge and concave power basis) SMACOF disparities, which strictly preserve dissimilarity rankings while maintaining a faithful, non-collapsed interior map.
-\end{itemize}
-
 \subsection{Stress Statistic vs.\ Number of Dimensions}
 
-Table~\ref{tab:mds_stress} and Figure~\ref{fig:mds_stress} present Kruskal's Stress-1 across $d = 1$ through $d = 7$ embedding dimensions for all four MDS configurations, benchmarked against Kruskal's conventional goodness-of-fit guidelines ($> 0.20$ poor, $0.10$ fair, $0.05$ good, $< 0.025$ excellent, $0.00$ perfect).
+Multidimensional Scaling (MDS) tries to place all 320 points in a lower-dimensional space (like 2D) while keeping the distances between points as close as possible to the original distances. \textbf{Metric MDS} tries to preserve the actual distance values, while \textbf{Non-Metric MDS} only tries to preserve the order (ranking) of the distances.
+
+To measure how well the map represents the original data, we use the \textbf{Stress} statistic (smaller is better: under $0.05$ is good, around $0.10$ is fair, and above $0.20$ is poor). Table~\ref{tab:mds_stress} and Figure~\ref{fig:mds_stress} show the Stress values from 1 to 7 dimensions for all four combinations (metric/non-metric, with/without standardization).
 
 \begin{table}[H]
 \centering
-\caption{Kruskal's Stress-1 statistic across embedding dimensions $d = 1,\dots,7$ for Metric and Non-Metric MDS (without and with standardization).}
+\caption{Stress values from $d = 1$ to $d = 7$ dimensions for Metric and Non-Metric MDS.}
 \label{tab:mds_stress}
-\resizebox{\textwidth}{!}{%
 \begin{tabular}{ccccc}
 \toprule
 \textbf{Dimensions ($d$)} & \textbf{Metric (Raw)} & \textbf{Non-Metric (Raw)} & \textbf{Metric (Std.)} & \textbf{Non-Metric (Std.)} \\
 \midrule
-1 & 0.15683 & 0.10980 & 0.37761 & 0.18327 \\
-2 & \textbf{0.04607} & \textbf{0.03707} & \textbf{0.21408} & \textbf{0.15346} \\
-3 & 0.02112 & 0.01925 & 0.12044 & 0.10424 \\
-4 & 0.00261 & 0.00251 & 0.05888 & 0.05373 \\
-5 & 0.00035 & 0.00036 & 0.03238 & 0.03094 \\
-6 & 0.00003 & 0.00003 & 0.00524 & 0.00523 \\
-7 & 0.00000 & 0.00000 & 0.00000 & 0.00000 \\
+1 & 0.1568 & 0.1098 & 0.3776 & 0.1833 \\
+2 & \textbf{0.0461} & \textbf{0.0371} & \textbf{0.2141} & \textbf{0.1535} \\
+3 & 0.0211 & 0.0193 & 0.1204 & 0.1042 \\
+4 & 0.0026 & 0.0025 & 0.0589 & 0.0537 \\
+5 & 0.0004 & 0.0004 & 0.0324 & 0.0309 \\
+6 & 0.0000 & 0.0000 & 0.0052 & 0.0052 \\
+7 & 0.0000 & 0.0000 & 0.0000 & 0.0000 \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
 \end{table}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.76\textwidth]{mds_stress_plot.png}
-\caption{Kruskal's Stress-1 statistic as a function of the number of MDS dimensions ($d = 1,\dots,7$) for Metric and Non-Metric MDS, with and without standardization.}
+\includegraphics[width=0.74\textwidth]{mds_stress_plot.png}
+\caption{Stress statistic vs.\ number of dimensions ($d = 1,\dots,7$).}
 \label{fig:mds_stress}
 \end{figure}
 
 \noindent
-\textbf{Interpretation of Stress Curves:}
-\begin{enumerate}
-    \item \textbf{Unstandardized vs.\ Standardized Stress:} Without standardization, 2D Stress-1 is already \emph{good} for both Metric MDS ($0.0461 < 0.05$) and Non-Metric MDS ($0.0371$), and drops to \emph{excellent} ($< 0.025$) at $d = 3$. This mirrors Covariance PCA, where the first two components alone capture $93.51\%$ of unstandardized variance because \texttt{NGP} and \texttt{MHG} dominate pairwise distances. Once variables are standardized, all 7 features contribute equally to pairwise distances, increasing 2D Stress-1 to $0.2141$ (Metric, borderline poor) and $0.1535$ (Non-Metric, fair-to-poor). Under standardization, reaching a \emph{fair} fit ($\le 0.10$) requires $d = 3$--$4$ dimensions, and a \emph{good} fit ($\approx 0.05$) requires $d = 4$ dimensions.
-    \item \textbf{Metric vs.\ Non-Metric Gain:} At low dimensions ($d = 1, 2, 3$), Non-Metric MDS consistently achieves lower Stress-1 than Metric MDS (e.g., at $d = 2$ standardized: $0.1535$ vs.\ $0.2141$, a $28.3\%$ reduction) because relaxing strict proportionality to any monotonic transformation grants extra flexibility to accommodate the nonlinear spread and extreme outlier distances.
-    \item \textbf{Exact Recovery at $d = 6$--$7$:} At $d = 6$, standardized Stress-1 is already near-zero ($0.0052$) due to the approximate functional relation $\text{NGP} \approx \text{NLP} \times \text{NGL}$, and at $d = 7$ (full feature dimensionality) Euclidean distances are recovered isometrically ($\text{Stress-1} = 0.00000$).
-\end{enumerate}
+\textbf{Interpretation:}
+\begin{itemize}
+    \item Without standardization, Stress in 2D is already very low ($0.046$ for metric and $0.037$ for non-metric), which is good. This happens for the same reason as in Covariance PCA: raw distances are mostly controlled by just two variables (\texttt{NGP} and \texttt{MHG}).
+    \item With standardization, all 7 variables matter equally, so fitting them into 2D is harder. Stress in 2D increases to $0.214$ (metric) and $0.153$ (non-metric). We need 3 or 4 dimensions to get a fair/good Stress ($\le 0.10$--$0.05$).
+    \item In 1D, 2D and 3D, \textbf{Non-Metric MDS always gets lower Stress than Metric MDS} because it only needs to keep the order of distances instead of exact values. At 7 dimensions, Stress reaches 0 for all methods because the original dataset has 7 features.
+\end{itemize}
 
-\subsection{2D MDS Point Maps (Metric and Non-Metric, Without and With Standardization)}
+\subsection{2D MDS Maps (Metric and Non-Metric, With and Without Standardization)}
 
-Figures~\ref{fig:mds_metric_raw}--\ref{fig:mds_nonmetric_std} display the four required 2D MDS point maps, colored by \texttt{Season} and annotated with red rings on the highest-leverage observations (\texttt{\#Obs}) to track outlier behavior across methods.
+Figures~\ref{fig:mds_metric_raw} to \ref{fig:mds_nonmetric_std} show the 4 MDS maps. Points are colored by \texttt{Season} and the most extreme observations are highlighted with red circles (\texttt{\#Obs} = row number in the CSV).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{mds_metric_raw.png}
-\caption{2D Metric MDS map without standardization (SMACOF on raw Euclidean distances, Stress-1 $= 0.0461$).}
+\includegraphics[width=0.70\textwidth]{mds_metric_raw.png}
+\caption{2D Metric MDS without standardization (Stress $= 0.0461$).}
 \label{fig:mds_metric_raw}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{mds_metric_std.png}
-\caption{2D Metric MDS map with standardization (SMACOF on standardized Euclidean distances, Stress-1 $= 0.2141$).}
+\includegraphics[width=0.70\textwidth]{mds_metric_std.png}
+\caption{2D Metric MDS with standardization (Stress $= 0.2141$).}
 \label{fig:mds_metric_std}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{mds_nonmetric_raw.png}
-\caption{2D Non-Metric MDS map without standardization (Monotone Spline SMACOF, Stress-1 $= 0.0371$).}
+\includegraphics[width=0.70\textwidth]{mds_nonmetric_raw.png}
+\caption{2D Non-Metric MDS without standardization (Stress $= 0.0371$).}
 \label{fig:mds_nonmetric_raw}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{mds_nonmetric_std.png}
-\caption{2D Non-Metric MDS map with standardization (Monotone Spline SMACOF, Stress-1 $= 0.1535$).}
+\includegraphics[width=0.70\textwidth]{mds_nonmetric_std.png}
+\caption{2D Non-Metric MDS with standardization (Stress $= 0.1535$).}
 \label{fig:mds_nonmetric_std}
 \end{figure}
 
 \noindent
-\textbf{Comparative Analysis of the Four MDS Maps:}
+\textbf{Comparison of the four MDS maps:}
 \begin{itemize}
-    \item \textbf{Unstandardized Maps (Figures~\ref{fig:mds_metric_raw} and \ref{fig:mds_nonmetric_raw}):} Both Metric and Non-Metric raw maps closely reproduce the geometry of Covariance Matrix PCA (Figure~\ref{fig:cov_2d}): a dense vertical core driven by \texttt{MHG} along Dimension~2, with observations stretched horizontally along Dimension~1 according to raw grain count (\texttt{NGP}). Season~1 (blue) tends toward negative Dimension~2 (lower grain weight) while Season~2 (green) extends higher along Dimension~2 and produces the extreme positive Dimension~1 outliers (\texttt{\#175}, \texttt{\#306}, \texttt{\#308}, \texttt{\#205}, \texttt{\#176}).
-    \item \textbf{Standardized Maps (Figures~\ref{fig:mds_metric_std} and \ref{fig:mds_nonmetric_std}):} Standardizing all 7 variables removes the scale monopoly of \texttt{NGP} and \texttt{MHG}, producing a broader, more isotropic central cloud that mirrors Correlation Matrix PCA (Figure~\ref{fig:corr_2d}). Here, Season~1 (blue) shifts visibly toward positive Dimension~1 (more pods/stems) relative to Season~2 (green), while small-scale trait anomalies—such as \texttt{\#176} (very high \texttt{NGL} $= 6.42$), \texttt{\#202} (highest stem count \texttt{NS} $= 9.00$), and \texttt{\#35} (tallest/highest pod insertion \texttt{IFP} $= 26.40$)—separate clearly from the core.
-    \item \textbf{Metric vs.\ Non-Metric Performance:} On unstandardized data, Metric and Non-Metric maps are visually almost indistinguishable (Stress-1 $0.0461$ vs.\ $0.0371$), indicating that raw distances are already nearly two-dimensional. On standardized data, Non-Metric MDS reduces Stress-1 substantially ($0.2141 \rightarrow 0.1535$) by compressing the dense central cloud relative to the extreme inter-point gaps of \texttt{\#175}, \texttt{\#306}, and \texttt{\#176}; however, this compression makes the central cloud tighter, so Metric Standardized MDS offers slightly better visual separation among ordinary samples while Non-Metric Standardized MDS maximizes ordinal fidelity.
+    \item \textbf{Without standardization (Figures~\ref{fig:mds_metric_raw} and \ref{fig:mds_nonmetric_raw}):} Both metric and non-metric maps look almost identical and very similar to the 2D Covariance PCA plot (Figure~\ref{fig:cov_2d}). Most points form a vertical cloud on the left, while a few extreme points (\texttt{\#175}, \texttt{\#306}, \texttt{\#308}, \texttt{\#205}, \texttt{\#176}) are pushed far to the right because of their high \texttt{NGP} values.
+    \item \textbf{With standardization (Figures~\ref{fig:mds_metric_std} and \ref{fig:mds_nonmetric_std}):} The main cloud spreads out horizontally (similar to Correlation PCA in Figure~\ref{fig:corr_2d}), and Season~1 (blue) and Season~2 (green) separate a bit better. Also, outliers in smaller-scale variables like \texttt{\#35} (high \texttt{IFP}) and \texttt{\#202} (high \texttt{NS}) become visible.
+    \item \textbf{Metric vs.\ Non-Metric:} Without standardization they give almost the same map. With standardization, Non-Metric MDS gets lower Stress ($0.1535$ vs.\ $0.2141$), although it squeezes the normal points closer together because \texttt{\#175} is so far away. For visual reading of the central points, Metric MDS looks slightly cleaner.
 \end{itemize}
 
-\section{t-Distributed Stochastic Neighbor Embedding (t-SNE)}
+\section{t-SNE Method}
 
-\subsection{Methodology and Impact of Data Standardization}
-
-Unlike PCA and MDS—which preserve global variance or global pairwise distances—\textbf{t-SNE} (van der Maaten and Hinton, 2008) is a nonlinear manifold learning method that converts high-dimensional Euclidean distances into conditional neighborhood probabilities $p_{j|i}$ calibrated to a fixed effective neighborhood size (\textbf{perplexity} $= 30$), and minimizes the Kullback--Leibler (KL) divergence $\text{KL}(P \| Q)$ against a heavy-tailed Student-$t$ distribution (1 degree of freedom) in 2D. Both t-SNE embeddings were executed for 600 iterations with deterministic PCA-scaled initialization (\texttt{seed} $= 42$), yielding final KL divergences of \textbf{0.3899} (without standardization) and \textbf{0.6570} (with standardization).
-
-Figures~\ref{fig:tsne_raw} and \ref{fig:tsne_std} illustrate the resulting 2D t-SNE point distributions without and with standardization.
+Unlike PCA and MDS, \textbf{t-SNE} focuses on keeping nearby points close to each other in 2D rather than preserving big global distances. We ran 2D t-SNE with perplexity $= 30$, first without standardization and then with standardization, to see how scaling affects the map (Figures~\ref{fig:tsne_raw} and \ref{fig:tsne_std}).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{tsne_raw.png}
-\caption{2D t-SNE map without standardization (perplexity $= 30$, 600 iterations, KL divergence $= 0.3899$).}
+\includegraphics[width=0.70\textwidth]{tsne_raw.png}
+\caption{2D t-SNE map without standardization (perplexity $= 30$).}
 \label{fig:tsne_raw}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{tsne_std.png}
-\caption{2D t-SNE map with standardization (perplexity $= 30$, 600 iterations, KL divergence $= 0.6570$).}
+\includegraphics[width=0.70\textwidth]{tsne_std.png}
+\caption{2D t-SNE map with standardization (perplexity $= 30$).}
 \label{fig:tsne_std}
 \end{figure}
 
 \noindent
-\textbf{Impact of Standardization on t-SNE:}
-\begin{enumerate}
-    \item \textbf{Without Standardization (Figure~\ref{fig:tsne_raw}):} Because pairwise squared distances are overwhelmingly governed by \texttt{NGP} and \texttt{MHG}, the raw t-SNE map unfolds into a smooth, nearly two-dimensional continuous sheet (low KL divergence $= 0.3899$) ordered roughly from low-\texttt{NGP} plants on the left to high-\texttt{NGP} plants on the far right, with Season~1 and Season~2 overlapping extensively across the central band except for a distinct Season~2 pocket in the upper-left (low \texttt{NGP}, high \texttt{MHG}).
-    \item \textbf{With Standardization (Figure~\ref{fig:tsne_std}):} When all 7 agronomic traits contribute equally to local affinities, the intrinsic dimensionality of the neighborhood graph increases (reflected by the higher KL divergence of $0.6570$), and the map reorganizes dramatically. Standardization reveals a much cleaner \textbf{macro-separation between harvests}: Season~2 observations (green) predominantly populate the upper and left regions, whereas Season~1 observations (blue) concentrate in the lower-central and right regions. Furthermore, observations sharing multi-trait cultivar profiles cluster tightly together into local sub-groups (e.g., the cultivar pairs \texttt{\#175}/\texttt{\#176} and \texttt{\#306}/\texttt{\#308}).
-\end{enumerate}
+\textbf{Impact of standardization on t-SNE:}
+\begin{itemize}
+    \item \textbf{Without standardization (Figure~\ref{fig:tsne_raw}):} Distances are mostly controlled by \texttt{NGP} and \texttt{MHG}, so the points spread smoothly from left to right and Season~1 (blue) and Season~2 (green) are mostly mixed in the middle, except for a green group in the top-left corner.
+    \item \textbf{With standardization (Figure~\ref{fig:tsne_std}):} The map changes a lot. Because all 7 variables now have equal weight, we see a much clearer separation between \textbf{Season~1} (mostly bottom and right, blue) and \textbf{Season~2} (mostly top and left, green). We can also notice small local groups of similar plants (for instance, \texttt{\#175} and \texttt{\#176} appear right next to each other because they are from the same cultivar, and the same happens with \texttt{\#306} and \texttt{\#308}).
+\end{itemize}
 
-\section{Outlier Detection Across PCA, MDS, and t-SNE}
+\section{Outliers in PCA, MDS and t-SNE}
 
-To answer the two assignment questions---\textit{"Can outliers be located on the maps?"} and \textit{"Are these the same outliers as in PCA?"}---we ranked every observation by its 2D Euclidean radial distance from the embedding centroid (expressed as a multiple of the median radial distance across all 320 points) across all eight 2D projections. Table~\ref{tab:outliers_profile} characterizes the dominant multivariate outliers in the dataset, and Table~\ref{tab:outliers_comparison} summarizes their radial ranks and visual visibility across PCA, MDS, and t-SNE.
+To check if outliers can be seen on the maps and if they match the ones from PCA, Table~\ref{tab:outliers_profile} lists the main unusual observations in the dataset (numbered by their row index in \texttt{data.csv}).
 
 \begin{table}[H]
 \centering
-\caption{Feature profiles of the key extreme observations identified in the soybean dataset ($n = 320$).}
+\caption{Main outlier observations found in the dataset.}
 \label{tab:outliers_profile}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{clrrrrrrrl}
 \toprule
-\textbf{\#Obs} & \textbf{Season / Cultivar (Rep)} & \textbf{PH} & \textbf{IFP} & \textbf{NLP} & \textbf{NGP} & \textbf{NGL} & \textbf{NS} & \textbf{MHG} & \textbf{Primary Anomaly} \\
+\textbf{\#Obs} & \textbf{Season / Cultivar} & \textbf{PH} & \textbf{IFP} & \textbf{NLP} & \textbf{NGP} & \textbf{NGL} & \textbf{NS} & \textbf{MHG} & \textbf{Why it stands out} \\
 \midrule
-\texttt{\#175} & S2, NK 7777 IPRO (3)         & 64.2 &  9.0 &  46.0 & \textbf{683.4} & \textbf{14.86} & 0.8 & 192.6 & Extreme \texttt{NGP} ($+9.1\sigma$), \texttt{NGL} ($+15.0\sigma$) \\
-\texttt{\#306} & S2, MONSOY M8606I2X (2)      & 63.0 &  7.2 & \textbf{109.4} & \textbf{440.0} &  4.02 & 4.4 & 150.8 & Extreme \texttt{NGP} ($+5.0\sigma$), high \texttt{NLP} \\
-\texttt{\#176} & S2, NK 7777 IPRO (4)         & 67.2 & 10.1 &  45.3 & 293.7 &  \textbf{6.42} & 1.9 & 188.0 & Extreme \texttt{NGL} ($+4.9\sigma$), high \texttt{NGP} \\
-\texttt{\#308} & S2, MONSOY M8606I2X (4)      & 69.5 &  7.9 &  97.6 & 299.6 &  3.05 & 4.4 & 154.1 & High \texttt{NGP} ($+2.7\sigma$), low \texttt{IFP} \\
-\texttt{\#205} & S2, 82HO111 IPRO (1)         & 69.8 & 13.0 & \textbf{123.0} & 281.8 &  2.29 & 3.8 & 189.9 & Highest \texttt{NLP} ($+3.2\sigma$) \\
-\texttt{\#202} & S2, NK 8100 IPRO (2)         & 71.6 & 14.4 & 110.0 & 180.0 &  2.35 & \textbf{9.0} & 196.2 & Highest \texttt{NS} ($+3.3\sigma$) \\
-\texttt{\#35}  & S1, BRASMAX OLIMPO (3)       & 84.6 & \textbf{26.4} &  87.6 & 226.0 &  2.58 & 6.2 & 177.1 & Highest \texttt{IFP} ($+3.6\sigma$), tall \texttt{PH} \\
-\bottomrule
-\end{tabular}%
-}
-\end{table}
-
-\begin{table}[H]
-\centering
-\caption{Comparison of the top-6 most peripheral observations (2D radial distance relative to median radius) across PCA, MDS, and t-SNE.}
-\label{tab:outliers_comparison}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lll}
-\toprule
-\textbf{Method} & \textbf{Top-6 Peripheral Points (Radius / Median)} & \textbf{Outlier Visibility} \\
-\midrule
-PCA (Covariance / Raw)  & \texttt{\#175} (12.2$\times$), \texttt{\#306} (7.1$\times$), \texttt{\#308} (3.9$\times$), \texttt{\#205} (3.7$\times$), \texttt{\#176} (3.5$\times$), \texttt{\#318} (3.4$\times$) & Very High (isolated) \\
-Metric MDS (Raw)        & \texttt{\#175} (12.2$\times$), \texttt{\#306} (6.9$\times$), \texttt{\#308} (3.8$\times$), \texttt{\#176} (3.6$\times$), \texttt{\#205} (3.6$\times$), \texttt{\#318} (3.3$\times$) & Very High (identical set) \\
-Non-Metric MDS (Raw)    & \texttt{\#175} (13.2$\times$), \texttt{\#306} (7.4$\times$), \texttt{\#308} (4.0$\times$), \texttt{\#176} (3.8$\times$), \texttt{\#205} (3.8$\times$), \texttt{\#318} (3.5$\times$) & Very High (identical set) \\
-\midrule
-PCA (Correlation / Std) & \texttt{\#175} (11.5$\times$), \texttt{\#306} (4.6$\times$), \texttt{\#176} (4.1$\times$), \texttt{\#35} (3.0$\times$), \texttt{\#169} (2.9$\times$), \texttt{\#170} (2.9$\times$)  & Very High (isolated) \\
-Metric MDS (Std)        & \texttt{\#175} (8.6$\times$), \texttt{\#306} (3.3$\times$), \texttt{\#176} (3.0$\times$), \texttt{\#35} (2.4$\times$), \texttt{\#202} (2.2$\times$), \texttt{\#308} (2.1$\times$)  & Very High (same top-4) \\
-Non-Metric MDS (Std)    & \texttt{\#175} (32.4$\times$), \texttt{\#306} (7.5$\times$), \texttt{\#176} (6.4$\times$), \texttt{\#35} (3.8$\times$), \texttt{\#202} (3.3$\times$), \texttt{\#169} (3.0$\times$) & Very High (same top-4) \\
-\midrule
-t-SNE (Raw)             & \texttt{\#175} (2.1$\times$), \texttt{\#306} (2.0$\times$), \texttt{\#308} (1.9$\times$), \texttt{\#205} (1.9$\times$), \texttt{\#207} (1.9$\times$), \texttt{\#318} (1.9$\times$)  & Low (packed on edge) \\
-t-SNE (Std)             & \texttt{\#318} (1.8$\times$), \texttt{\#69} (1.7$\times$), \texttt{\#1} (1.7$\times$), \texttt{\#72} (1.6$\times$), \texttt{\#51} (1.6$\times$), \texttt{\#49} (1.6$\times$)      & Very Low (absorbed) \\
+\texttt{\#175} & S2, NK 7777 IPRO     & 64.2 &  9.0 &  46.0 & \textbf{683.4} & \textbf{14.86} & 0.8 & 192.6 & Highest \texttt{NGP} and \texttt{NGL} \\
+\texttt{\#306} & S2, MONSOY M8606I2X  & 63.0 &  7.2 & \textbf{109.4} & \textbf{440.0} &  4.02 & 4.4 & 150.8 & Very high \texttt{NGP} and \texttt{NLP} \\
+\texttt{\#176} & S2, NK 7777 IPRO     & 67.2 & 10.1 &  45.3 & 293.7 &  \textbf{6.42} & 1.9 & 188.0 & Very high \texttt{NGL} \\
+\texttt{\#308} & S2, MONSOY M8606I2X  & 69.5 &  7.9 &  97.6 & 299.6 &  3.05 & 4.4 & 154.1 & High \texttt{NGP} and \texttt{NLP} \\
+\texttt{\#205} & S2, 82HO111 IPRO     & 69.8 & 13.0 & \textbf{123.0} & 281.8 &  2.29 & 3.8 & 189.9 & Highest \texttt{NLP} \\
+\texttt{\#202} & S2, NK 8100 IPRO     & 71.6 & 14.4 & 110.0 & 180.0 &  2.35 & \textbf{9.0} & 196.2 & Highest \texttt{NS} \\
+\texttt{\#35}  & S1, BRASMAX OLIMPO   & 84.6 & \textbf{26.4} &  87.6 & 226.0 &  2.58 & 6.2 & 177.1 & Highest \texttt{IFP} and tall \texttt{PH} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \noindent
-\textbf{Direct Answers to the Assignment Questions:}
-\begin{enumerate}
-    \item \textbf{Can outliers be located on the maps?}
-    \begin{itemize}
-        \item \textbf{On MDS maps: Yes, very clearly.} Both Metric and Non-Metric MDS preserve global dissimilarity structure (either metrically or monotonically), so extreme observations detach unmistakably from the central point cloud. On raw MDS maps, \texttt{\#175} sits $12\times$--$13\times$ the median radius away and \texttt{\#306} sits $\approx 7\times$ away. On standardized MDS maps, \texttt{\#175} ($8.6\times$ Metric, $32.4\times$ Non-Metric), \texttt{\#306}, \texttt{\#176}, \texttt{\#35}, and \texttt{\#202} all stand clearly separated on the exterior.
-        \item \textbf{On t-SNE maps: No, not reliably without prior labels.} Because t-SNE calibrates a local Gaussian bandwidth $\sigma_i$ for each observation to enforce $\text{perplexity} = 30$, even an extreme global outlier receives substantial attraction toward its 30 nearest neighbors, while the heavy-tailed Student-$t$ kernel absorbs long-range repulsion without pushing points far away. Consequently, the most extreme points on both t-SNE maps lie at most $1.8\times$--$2.1\times$ the median radius (compared to $8.6\times$--$32.4\times$ in PCA/MDS), blending into the boundary of the point cloud.
-    \end{itemize}
-    \item \textbf{Are these the same outliers as in PCA?}
-    \begin{itemize}
-        \item \textbf{MDS vs.\ PCA: Yes---virtually the exact same observations.} Comparing like-for-like scaling, unstandardized Metric and Non-Metric MDS identify the \textbf{exact same 6 outliers} as Covariance PCA (\texttt{\#175}, \texttt{\#306}, \texttt{\#308}, \texttt{\#176}, \texttt{\#205}, \texttt{\#318}). Likewise, standardized Metric and Non-Metric MDS identify the \textbf{exact same top-4 outliers} as Correlation PCA (\texttt{\#175}, \texttt{\#306}, \texttt{\#176}, \texttt{\#35}), while also elevating \texttt{\#202} (an extreme stem-count anomaly, \texttt{NS} $= 9.00$, whose variance is distributed across \texttt{PC1}--\texttt{PC6} in Correlation PCA and thus captured better in full-distance standardized MDS than in the 2D Correlation PCA plane alone).
-        \item \textbf{t-SNE vs.\ PCA: Partially on raw data, and No on standardized data.} On unstandardized t-SNE, the top PCA outliers (\texttt{\#175}, \texttt{\#306}, \texttt{\#308}, \texttt{\#205}) still appear along the far right tip of the manifold because raw distances are nearly one-dimensional (\texttt{NGP}), though they are compressed together rather than isolated. On standardized t-SNE, the radial periphery consists of ordinary boundary samples (\texttt{\#318}, \texttt{\#69}, \texttt{\#1}, \texttt{\#72}), while \texttt{\#175} is placed immediately beside its cultivar replicate \texttt{\#176} (\texttt{NK 7777 IPRO}, both at $(5.8, 17.8)$ and $(5.7, 17.4)$), and \texttt{\#306} is placed right beside its replicate \texttt{\#308} (\texttt{MONSOY M8606I2X}, at $(11.6, 17.2)$ and $(10.6, 17.4)$). Thus, t-SNE excels at revealing local cultivar similarity and seasonal groupings, whereas PCA and MDS are the appropriate tools for global outlier detection.
-    \end{itemize}
-\end{enumerate}
+\textbf{1. Can outliers be located on the maps?}
+\begin{itemize}
+    \item \textbf{On MDS maps: Yes, very clearly.} Because MDS tries to keep global distances, extreme points appear completely separated from the main cloud. On the unstandardized maps, \texttt{\#175} and \texttt{\#306} stand very far to the right. On the standardized maps, \texttt{\#175}, \texttt{\#306}, \texttt{\#176}, \texttt{\#35} and \texttt{\#202} clearly stick out around the outside of the cloud.
+    \item \textbf{On t-SNE maps: No, not clearly.} Because t-SNE only focuses on local neighbors (perplexity $= 30$) and compresses long distances, even extreme outliers like \texttt{\#175} are pulled close to the rest of the points instead of standing alone. Without highlighting them in red, it would be very hard to tell which points are outliers just by looking at the t-SNE plot.
+\end{itemize}
+
+\noindent
+\textbf{2. Are these the same outliers as in PCA?}
+\begin{itemize}
+    \item \textbf{MDS vs.\ PCA: Yes, basically the same ones.} Without standardization, both Metric and Non-Metric MDS show the exact same main outliers as Covariance PCA (\texttt{\#175}, \texttt{\#306}, \texttt{\#308}, \texttt{\#205}, \texttt{\#176}). With standardization, both MDS methods highlight the same top outliers as Correlation PCA (\texttt{\#175}, \texttt{\#306}, \texttt{\#176}, \texttt{\#35}), plus \texttt{\#202} (highest stem count).
+    \item \textbf{t-SNE vs.\ PCA: Not really.} In raw t-SNE, the main PCA outliers (\texttt{\#175}, \texttt{\#306}, \texttt{\#308}, \texttt{\#205}) end up grouped near the right edge, not isolated. In standardized t-SNE, \texttt{\#175} is placed right next to its same-cultivar neighbor \texttt{\#176}, and \texttt{\#306} next to \texttt{\#308}, blending into the upper edge of the map. So t-SNE is useful to see local groups and seasons, while PCA and MDS are much better for finding outliers.
+\end{itemize}
 
 \section{Conclusions}
 
 \begin{itemize}
-    \item \textbf{Principal Component Analysis (PCA):} On the covariance matrix, the first two and three PCs explain \textbf{93.51\%} and \textbf{98.10\%} of variance (requiring \textbf{2, 3, and 4 PCs} for $90\%$, $95\%$, and $99\%$ variability), but are dominated by raw variable scales (\texttt{NGP}, \texttt{MHG}, \texttt{NLP}). On the correlation matrix, the first two and three PCs explain \textbf{54.04\%} and \textbf{69.35\%} of standardized variance (requiring \textbf{5, 6, and 6 PCs} for $90\%$, $95\%$, and $99\%$ variability), yielding biologically balanced axes.
-    \item \textbf{Multidimensional Scaling (MDS):} Unstandardized Metric and Non-Metric MDS achieve good 2D Stress-1 ($0.0461$ and $0.0371$) and mirror Covariance PCA. After standardization, 2D Stress-1 rises to $0.2141$ (Metric) and $0.1535$ (Non-Metric), requiring 3--4 dimensions to reach fair-to-good Stress ($\le 0.10$--$0.05$). Non-Metric MDS consistently lowers Stress-1 relative to Metric MDS at low dimensions, though monotone spline regularization is necessary on standardized data to prevent Stress-1 degeneracy induced by Observation~\texttt{\#175}.
-    \item \textbf{t-SNE:} Standardization fundamentally transforms the t-SNE embedding (KL divergence $0.3899 \rightarrow 0.6570$), replacing a scale-dominated \texttt{NGP} gradient with rich local neighborhoods that clearly separate Season~1 from Season~2 and group replicates of the same cultivar.
-    \item \textbf{Outlier Consistency and Method Recommendation:} Global methods (PCA and both Metric/Non-Metric MDS) reliably isolate the \textbf{same core outliers}—led by \texttt{\#175} (\texttt{NK 7777 IPRO}), \texttt{\#306} (\texttt{MONSOY M8606I2X}), and \texttt{\#176} (\texttt{NK 7777 IPRO})—whereas t-SNE absorbs extreme outliers into local neighborhood edges and should not be used alone for outlier identification. Combining \textbf{Correlation PCA / Standardized MDS} (for global structure, dimensionality assessment, and outlier diagnostics) with \textbf{Standardized t-SNE} (for local cluster and seasonal pattern discovery) provides the most complete exploration of the \textit{Forty Soybean Cultivars} dataset.
+    \item \textbf{PCA (Covariance vs.\ Correlation):} Using the covariance matrix, 2 PCs explain \textbf{93.51\%} of the variance and 3 PCs explain \textbf{98.10\%} (needing \textbf{2, 3 and 4 PCs} for 90\%, 95\% and 99%). However, this is biased by the big scale of \texttt{NGP} and \texttt{MHG}. Using the correlation matrix, 2 PCs explain \textbf{54.04\%} and 3 PCs explain \textbf{69.35\%} (needing \textbf{5, 6 and 6 PCs} for 90\%, 95\% and 99%). Because the 7 features have different units, Correlation PCA is the right choice here.
+    \item \textbf{MDS:} Without standardization, 2D Stress is already good ($0.0461$ metric, $0.0371$ non-metric) and the maps look very similar to Covariance PCA. With standardization, 2D Stress is higher ($0.2141$ metric, $0.1535$ non-metric), so 3--4 dimensions are needed for a good fit. Non-Metric MDS achieves lower Stress than Metric MDS in low dimensions.
+    \item \textbf{t-SNE:} Standardization has a big effect on t-SNE. Without standardization the map mostly follows \texttt{NGP}, while with standardization it reveals a clearer separation between Season~1 and Season~2 and groups similar cultivars together.
+    \item \textbf{Outliers:} Outliers can be spotted very easily in MDS maps, and they are the same main outliers found in PCA (especially \texttt{\#175}, \texttt{\#306}, \texttt{\#176} and \texttt{\#35}). In t-SNE, outliers are pulled close to their nearest neighbors and do not stand out clearly on their own.
 \end{itemize}
 
 \end{document}
