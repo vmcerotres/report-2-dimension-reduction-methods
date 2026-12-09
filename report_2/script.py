@@ -577,9 +577,11 @@ def plot_pca_2d(pca_res, seasons, feature_cols, title, subtitle, output_png):
             f'  <line x1="{cx0:.1f}" y1="{cy0:.1f}" x2="{ax:.1f}" y2="{ay:.1f}" stroke="#dc2626" stroke-width="2.2" marker-end="url(#arrow)"/>'
         )
         tx, ty = to_px(lx * max_x * 0.86, ly * max_y * 0.86)
-        # Keep labels clear of the horizontal PC2=0 dashed axis (e.g. NGP)
-        if abs(ly) < 0.08:
+        # Keep labels clear of the horizontal PC2=0 axis and nearby arrows
+        if 0.0 <= ly < 0.08:
             ty -= 14.0
+        elif -0.08 < ly < 0.0:
+            ty += 12.0
         svg.append(
             f'  <text x="{tx:.1f}" y="{ty + 4:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#b91c1c" text-anchor="middle">{col}</text>'
         )
