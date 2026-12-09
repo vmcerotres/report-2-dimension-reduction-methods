@@ -471,7 +471,8 @@ def plot_scree(pca_res, title, subtitle, output_png):
         f'  <rect x="{plot_x}" y="{plot_y}" width="{plot_w}" height="{plot_h}" fill="none" stroke="#334155" stroke-width="2"/>'
     )
 
-    leg_x, leg_y = plot_x + plot_w - 255, plot_y + plot_h - 140
+    # Legend box placed in middle-right open space (above low bars, below cumulative line)
+    leg_x, leg_y = plot_x + plot_w - 255, plot_y + plot_h - 215
     svg.append(
         f'  <rect x="{leg_x}" y="{leg_y}" width="235" height="82" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" rx="6"/>'
     )
@@ -576,6 +577,9 @@ def plot_pca_2d(pca_res, seasons, feature_cols, title, subtitle, output_png):
             f'  <line x1="{cx0:.1f}" y1="{cy0:.1f}" x2="{ax:.1f}" y2="{ay:.1f}" stroke="#dc2626" stroke-width="2.2" marker-end="url(#arrow)"/>'
         )
         tx, ty = to_px(lx * max_x * 0.86, ly * max_y * 0.86)
+        # Keep labels clear of the horizontal PC2=0 dashed axis (e.g. NGP)
+        if abs(ly) < 0.08:
+            ty -= 14.0
         svg.append(
             f'  <text x="{tx:.1f}" y="{ty + 4:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#b91c1c" text-anchor="middle">{col}</text>'
         )
@@ -1451,10 +1455,12 @@ def plot_2d_embedding(
 
     # Regular points
     outlier_set = set(outlier_indices)
+    reg_px = []
     for idx, (pt, season) in enumerate(zip(coords, seasons)):
         if idx in outlier_set:
             continue
         px, py = to_px(pt[0], pt[1])
+        reg_px.append((px, py))
         color = "#2563eb" if season == 1 else "#16a34a"
         svg.append(
             f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="5.0" fill="{color}" fill-opacity="0.72" stroke="#ffffff" stroke-width="0.9"/>'
@@ -1500,21 +1506,28 @@ def plot_2d_embedding(
             (-12, 20, "end"),
             (0, -18, "middle"),
             (0, 24, "middle"),
-            (22, 4, "start"),
-            (-22, 4, "end"),
-            (16, -26, "start"),
-            (-16, -26, "end"),
-            (16, 30, "start"),
-            (-16, 30, "end"),
+            (18, 4, "start"),
+            (-18, 4, "end"),
+            (16, -24, "start"),
+            (-16, -24, "end"),
+            (16, 28, "start"),
+            (-16, 28, "end"),
             (0, -30, "middle"),
             (0, 34, "middle"),
+            (26, -12, "start"),
+            (26, 18, "start"),
+            (-26, -12, "end"),
+            (-26, 18, "end"),
+            (14, 34, "start"),
+            (-14, 34, "end"),
         ]
         chosen = candidates[0]
         best_score = -1e9
         for dx, dy, anchor in candidates:
             tx, ty = px + dx, py + dy
-            lx_min = tx if anchor == "start" else (tx - 38 if anchor == "end" else tx - 19)
-            lx_max = tx + 38 if anchor == "start" else (tx if anchor == "end" else tx + 19)
+            lbl_w = 34 if (idx + 1) >= 100 else 26
+            lx_min = tx if anchor == "start" else (tx - lbl_w if anchor == "end" else tx - lbl_w / 2.0)
+            lx_max = tx + lbl_w if anchor == "start" else (tx if anchor == "end" else tx + lbl_w / 2.0)
             ly_min = ty - 13
             ly_max = ty + 3
             if lx_min < plot_x + 6 or lx_max > plot_x + plot_w - 6 or ly_min < plot_y + 4 or ly_max > plot_y + plot_h - 4:
@@ -1542,14 +1555,27 @@ def plot_2d_embedding(
                     label_dist = d_box
             if label_dist < 6.0:
                 continue
-            score = min(marker_dist * 1.4, label_dist) - 0.15 * math.hypot(dx, dy)
+            # Check clearance against all regular scatter points
+            reg_dist = 200.0
+            reg_hits = 0
+            for rx, ry in reg_px:
+                cx_clamped = max(lx_min, min(rx, lx_max))
+                cy_clamped = max(ly_min, min(ry, ly_max))
+                d_reg = math.hypot(rx - cx_clamped, ry - cy_clamped)
+                if d_reg < reg_dist:
+                    reg_dist = d_reg
+                if d_reg < 8.5:
+                    reg_hits += 1
+            clearance = min(marker_dist, label_dist, reg_dist)
+            score = -80.0 * reg_hits + min(clearance, 28.0) - 0.18 * math.hypot(dx, dy)
             if score > best_score:
                 best_score = score
                 chosen = (dx, dy, anchor)
         dx, dy, anchor = chosen
         tx, ty = px + dx, py + dy
-        lx_min = tx if anchor == "start" else (tx - 38 if anchor == "end" else tx - 19)
-        lx_max = tx + 38 if anchor == "start" else (tx if anchor == "end" else tx + 19)
+        lbl_w = 34 if (idx + 1) >= 100 else 26
+        lx_min = tx if anchor == "start" else (tx - lbl_w if anchor == "end" else tx - lbl_w / 2.0)
+        lx_max = tx + lbl_w if anchor == "start" else (tx if anchor == "end" else tx + lbl_w / 2.0)
         placed_boxes.append((lx_min, ty - 13, lx_max, ty + 3))
         svg.append(
             f'  <text x="{tx:.1f}" y="{ty:.1f}" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#b91c1c" text-anchor="{anchor}">#{idx + 1}</text>'
